@@ -1,0 +1,56 @@
+from typing import List
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    PROJECT_NAME: str = "UniMate AI"
+    VERSION: str = "1.0.0"
+    API_V1_STR: str = "/api/v1"
+    
+    # Environment
+    ENVIRONMENT: str = Field(default="development", description="development, testing, production")
+    DEBUG: bool = True
+    
+    # Database
+    DATABASE_URL: str = Field(
+        default="sqlite+aiosqlite:///./unimate.db",
+        description="Async database connection string (e.g. postgresql+asyncpg://user:pass@localhost:5432/unimate or sqlite+aiosqlite:///./unimate.db)"
+    )
+    
+    # Security
+    SECRET_KEY: str = Field(default="dev-super-secret-key-change-in-production-min-32-chars", description="JWT secret key")
+    ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24  # 24 hours
+    ENCRYPTION_KEY: str = Field(
+        default="G-f_fLh3XJ-Zp8e7Z_k29a9Wv9k4Z4b9l8d7s6a5m4k=",
+        description="AES-256 Fernet key for LMS tokens and secrets"
+    )
+    
+    # CORS
+    BACKEND_CORS_ORIGINS: List[str] = [
+        "http://localhost:5173",
+        "http://localhost:3000",
+        "http://localhost:8000",
+        "http://127.0.0.1:5173",
+        "http://127.0.0.1:3000",
+        "http://127.0.0.1:8000",
+    ]
+    
+    # Storage Paths
+    STORAGE_DIR: str = "storage"
+    UPLOAD_DIR: str = "storage/uploads"
+    GENERATED_DIR: str = "storage/generated"
+    
+    # Background Processing
+    REDIS_URL: str = "redis://localhost:6339/0"
+    
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=True,
+        extra="ignore"
+    )
+
+
+settings = Settings()

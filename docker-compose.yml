@@ -1,0 +1,69 @@
+services:
+  # PostgreSQL 16
+  postgres:
+    image: postgres:16-alpine
+    container_name: unimate-postgres
+    restart: always
+    environment:
+      POSTGRES_USER: unimate_user
+      POSTGRES_PASSWORD: unimate_password
+      POSTGRES_DB: unimate_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U unimate_user -d unimate_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # Redis for Celery & caching
+  redis:
+    image: redis:7-alpine
+    container_name: unimate-redis
+    restart: always
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+
+  # FastAPI Backend
+  backend:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.backend
+    container_name: unimate-backend
+    restart: always
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgresql+asyncpg://unimate_user:unimate_password@postgres:5432/unimate_db
+      REDIS_URL: redis://redis:6379/0
+      SECRET_KEY: ${SECRET_KEY:-dev-super-secret-key-change-in-production-min-32-chars}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-G-f_fLh3XJ-Zp8e7Z_k29a9Wv9k4Z4b9l8d7s6a5m4k=}
+      ENVIRONMENT: production
+    ports:
+      - "8000:8000"
+    volumes:
+      - storage_data:/app/storage
+
+  # Frontend Nginx
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.frontend
+    container_name: unimate-frontend
+    restart: always
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+
+volumes:
+  postgres_data:
+  redis_data:
+  storage_data:
