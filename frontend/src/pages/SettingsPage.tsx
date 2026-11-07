@@ -93,24 +93,33 @@ export const SettingsPage: React.FC = () => {
     setStatusMessage(null);
     try {
       await aiService.createProvider({
-        provider_name: providerName,
-        model_name: modelName,
-        api_key: apiKey || undefined,
-        api_base_url: apiBaseUrl || undefined,
-        max_tokens: parseInt(maxTokens, 10),
-        temperature: parseFloat(temperature),
-        cost_per_1k_input_tokens: parseFloat(inputCost),
-        cost_per_1k_output_tokens: parseFloat(outputCost),
+        provider_name: providerName.toLowerCase().trim(),
+        model_name: modelName.trim(),
+        api_key: apiKey ? apiKey.trim() : undefined,
+        api_base_url: apiBaseUrl ? apiBaseUrl.trim() : undefined,
+        max_tokens: parseInt(maxTokens, 10) || 4096,
+        temperature: parseFloat(temperature) || 0.2,
+        cost_per_1k_input_tokens: parseFloat(inputCost) || 0.0,
+        cost_per_1k_output_tokens: parseFloat(outputCost) || 0.0,
         is_default: isDefault,
       });
 
-      setStatusMessage({ type: 'success', text: `AI Model ${modelName} registered and encrypted successfully.` });
+      setStatusMessage({ type: 'success', text: `AI Model "${modelName}" registered and encrypted successfully.` });
       setApiKey('');
       await loadData();
     } catch (err: any) {
+      let errorMessage = 'Failed to register AI model configuration.';
+      const detail = err?.response?.data?.detail;
+      if (typeof detail === 'string') {
+        errorMessage = detail;
+      } else if (Array.isArray(detail)) {
+        errorMessage = detail.map((d: any) => d.msg || JSON.stringify(d)).join('; ');
+      } else if (err?.message) {
+        errorMessage = err.message;
+      }
       setStatusMessage({
         type: 'error',
-        text: err?.response?.data?.detail || 'Failed to register AI model configuration.',
+        text: errorMessage,
       });
     } finally {
       setSaving(false);
@@ -120,9 +129,10 @@ export const SettingsPage: React.FC = () => {
   const handleSetDefault = async (configId: string) => {
     try {
       await aiService.setDefaultProvider(configId);
+      setStatusMessage({ type: 'success', text: 'Default AI provider updated successfully.' });
       await loadData();
     } catch (err: any) {
-      alert('Failed to set default provider.');
+      alert(err?.response?.data?.detail || 'Failed to set default provider.');
     }
   };
 
@@ -130,9 +140,10 @@ export const SettingsPage: React.FC = () => {
     if (!window.confirm('Delete this AI provider configuration?')) return;
     try {
       await aiService.deleteProvider(configId);
+      setStatusMessage({ type: 'success', text: 'AI provider removed successfully.' });
       await loadData();
     } catch (err: any) {
-      alert('Failed to delete provider.');
+      alert(err?.response?.data?.detail || 'Failed to delete provider.');
     }
   };
 

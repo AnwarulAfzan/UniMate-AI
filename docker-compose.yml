@@ -78,6 +78,8 @@ services:
     container_name: unimate-celery-worker
     restart: unless-stopped
     command: ["worker"]
+    healthcheck:
+      disable: true
     depends_on:
       postgres:
         condition: service_healthy
@@ -107,6 +109,8 @@ services:
     container_name: unimate-celery-beat
     restart: unless-stopped
     command: ["beat"]
+    healthcheck:
+      disable: true
     depends_on:
       redis:
         condition: service_healthy
