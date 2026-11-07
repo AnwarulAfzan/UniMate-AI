@@ -80,6 +80,8 @@ class OpenAIAdapter(BaseAIProvider):
                             error_msg = f"OpenAI {resp.status_code}: {err_obj}"
                 except Exception:
                     error_msg = f"OpenAI {resp.status_code}: {resp.text}"
+                if resp.status_code == 429:
+                    error_msg += " (Tip: OpenAI 429 means your API credit balance is $0.00 on platform.openai.com/billing. ChatGPT Plus does not cover API credits.)"
                 raise ValueError(error_msg)
             data = resp.json()
 
@@ -143,6 +145,8 @@ class OpenAIAdapter(BaseAIProvider):
                             error_msg = f"OpenAI {resp.status_code}: {err_obj}"
                 except Exception:
                     error_msg = f"OpenAI {resp.status_code}: {resp.text}"
+                if resp.status_code == 429:
+                    error_msg += " (Tip: OpenAI 429 means your API credit balance is $0.00 on platform.openai.com/billing. ChatGPT Plus does not cover API credits.)"
                 raise ValueError(error_msg)
             data = resp.json()
 

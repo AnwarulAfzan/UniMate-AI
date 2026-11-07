@@ -21,7 +21,7 @@ class GeminiAdapter(BaseAIProvider):
 
     def __init__(
         self,
-        model_name: str = "gemini-1.5-flash",
+        model_name: str = "gemini-3.5-flash",
         api_key: Optional[str] = None,
         api_base_url: Optional[str] = "https://generativelanguage.googleapis.com/v1beta",
         cost_per_1k_input: Decimal = Decimal("0.000075"),
@@ -42,7 +42,11 @@ class GeminiAdapter(BaseAIProvider):
         return AIProviderType.GEMINI
 
     def _get_client(self, timeout: float) -> httpx.AsyncClient:
-        return httpx.AsyncClient(timeout=timeout, transport=self._transport)
+        headers = {
+            "x-goog-api-key": self.api_key or "",
+            "Content-Type": "application/json",
+        }
+        return httpx.AsyncClient(headers=headers, timeout=timeout, transport=self._transport)
 
     async def generate_text(
         self,
@@ -51,7 +55,6 @@ class GeminiAdapter(BaseAIProvider):
     ) -> AIResponse:
         opts = options or AIGenerationOptions()
         url = f"{self.api_base_url.rstrip('/')}/models/{self.model_name}:generateContent"
-        params = {"key": self.api_key or ""}
 
         # Convert messages to Gemini contents structure
         contents: List[Dict[str, Any]] = []
@@ -72,7 +75,7 @@ class GeminiAdapter(BaseAIProvider):
 
         start_time = time.perf_counter()
         async with self._get_client(opts.timeout_seconds) as client:
-            resp = await client.post(url, params=params, json=payload)
+            resp = await client.post(url, json=payload)
             if resp.is_error:
                 error_msg = f"HTTP {resp.status_code}"
                 try:
