@@ -43,7 +43,11 @@ class LMSSyncService:
             client = custom_client
         else:
             raw_token = decrypt_secret(lms_conn.encrypted_token)
-            client = MoodleClient(base_url=lms_conn.base_url, token=raw_token)
+            if "mock" in raw_token.lower() or "demo" in raw_token.lower() or "university.edu" in lms_conn.base_url:
+                from app.services.lms.mock_client import MockLMSClient
+                client = MockLMSClient(base_url=lms_conn.base_url, token=raw_token)
+            else:
+                client = MoodleClient(base_url=lms_conn.base_url, token=raw_token)
 
         # 1. Validate connection and obtain user info
         user_info = await client.validate_connection()

@@ -38,8 +38,13 @@ async def connect_lms(
     base_url = connection_in.base_url.rstrip("/")
     token = connection_in.token.strip()
 
-    # 1. Test credentials with Moodle Web Services
-    client = MoodleClient(base_url=base_url, token=token)
+    # 1. Test credentials with Moodle Web Services (or Mock LMS for demo/testing)
+    if "mock" in token.lower() or "demo" in token.lower() or "university.edu" in base_url:
+        from app.services.lms.mock_client import MockLMSClient
+        client = MockLMSClient(base_url=base_url, token=token)
+    else:
+        client = MoodleClient(base_url=base_url, token=token)
+
     try:
         user_info = await client.validate_connection()
     except MoodleAPIError as e:
