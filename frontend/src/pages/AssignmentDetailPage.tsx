@@ -5,6 +5,8 @@ import {
   workflowService,
   GeneratedFileItem,
   ReviewResultItem,
+  ApprovalItem,
+  SubmissionItem,
 } from '../services/workflowService';
 import { AssignmentDetail, AssignmentFile } from '../types';
 import { StatusBadge } from '../components/common/StatusBadge';
@@ -30,6 +32,8 @@ import {
   Terminal,
   Clock,
   Award,
+  Check,
+  ExternalLink,
 } from 'lucide-react';
 
 export const AssignmentDetailPage: React.FC = () => {
@@ -37,11 +41,13 @@ export const AssignmentDetailPage: React.FC = () => {
   const [assignment, setAssignment] = useState<AssignmentDetail | null>(null);
   const [generatedFiles, setGeneratedFiles] = useState<GeneratedFileItem[]>([]);
   const [reviews, setReviews] = useState<ReviewResultItem[]>([]);
+  const [approval, setApproval] = useState<ApprovalItem | null>(null);
+  const [submission, setSubmission] = useState<SubmissionItem | null>(null);
+  const [selectedFileId, setSelectedFileId] = useState<string>('');
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [clarificationText, setClarificationText] = useState('');
   const [studentNotes, setStudentNotes] = useState('');
-  const [isApproved, setIsApproved] = useState(false);
   const [bannerMessage, setBannerMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const fetchAssignmentData = async () => {
@@ -49,10 +55,26 @@ export const AssignmentDetailPage: React.FC = () => {
     try {
       const data = await assignmentService.getAssignmentDetail(id);
       setAssignment(data);
+
       const files = await workflowService.getGeneratedFiles(id);
       setGeneratedFiles(files);
+      if (files.length > 0 && !selectedFileId) {
+        // Default to ZIP bundle or first file
+        const zipFile = files.find((f) => f.file_type === 'zip');
+        setSelectedFileId(zipFile ? zipFile.id : files[0].id);
+      }
+
       const reviewData = await workflowService.getAssignmentReviews(id);
       setReviews(reviewData);
+
+      const approvalData = await workflowService.getActiveApproval(id);
+      setApproval(approvalData);
+      if (approvalData && approvalData.student_notes) {
+        setStudentNotes(approvalData.student_notes);
+      }
+
+      const submissionData = await workflowService.getLatestSubmission(id);
+      setSubmission(submissionData);
     } catch (err: any) {
       console.error('Failed to load assignment detail:', err);
     } finally {
@@ -170,6 +192,54 @@ export const AssignmentDetailPage: React.FC = () => {
     }
   };
 
+  const handleGrantApproval = async () => {
+    if (!id) return;
+    const fileIdToApprove = selectedFileId || (generatedFiles.length > 0 ? generatedFiles[0].id : null);
+    if (!fileIdToApprove) {
+      setBannerMessage({ type: 'error', text: 'Please select a deliverable file to approve.' });
+      return;
+    }
+
+    setActionLoading('approve');
+    setBannerMessage(null);
+    try {
+      const approved = await workflowService.grantApproval(id, fileIdToApprove, studentNotes.trim());
+      await fetchAssignmentData();
+      setBannerMessage({
+        type: 'success',
+        text: `Explicit approval granted and sealed with SHA-256: ${approved.file_sha256_checksum.slice(0, 16)}...`,
+      });
+    } catch (err: any) {
+      setBannerMessage({
+        type: 'error',
+        text: err.response?.data?.detail || 'Failed to grant approval.',
+      });
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const handleSubmitToLMS = async () => {
+    if (!id) return;
+    setActionLoading('submit');
+    setBannerMessage(null);
+    try {
+      const sub = await workflowService.submitAssignment(id);
+      await fetchAssignmentData();
+      setBannerMessage({
+        type: 'success',
+        text: `Successfully submitted to LMS! Confirmed with receipt ID: ${sub.lms_submission_id}`,
+      });
+    } catch (err: any) {
+      setBannerMessage({
+        type: 'error',
+        text: err.response?.data?.detail || 'LMS submission failed.',
+      });
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
@@ -191,6 +261,8 @@ export const AssignmentDetailPage: React.FC = () => {
 
   const taskSpec = assignment.task_specification;
   const latestReview = reviews.length > 0 ? reviews[0] : null;
+  const isApproved = Boolean(approval && approval.is_active);
+  const isSubmitted = assignment.status === 'SUBMITTED' || Boolean(submission);
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
@@ -254,7 +326,7 @@ export const AssignmentDetailPage: React.FC = () => {
               <button
                 type="button"
                 onClick={handleAnalyze}
-                disabled={actionLoading !== null}
+                disabled={actionLoading !== null || isSubmitted}
                 className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition flex items-center space-x-1.5 disabled:opacity-50"
               >
                 {actionLoading === 'analyze' ? (
@@ -262,13 +334,13 @@ export const AssignmentDetailPage: React.FC = () => {
                 ) : (
                   <HelpCircle className="w-3.5 h-3.5 text-slate-500" />
                 )}
-                <span>Analyze Requirements</span>
+                <span>Analyze</span>
               </button>
 
               <button
                 type="button"
                 onClick={handleGenerate}
-                disabled={actionLoading !== null || assignment.status === 'NEEDS_STUDENT_INPUT'}
+                disabled={actionLoading !== null || assignment.status === 'NEEDS_STUDENT_INPUT' || isSubmitted}
                 className="px-3 py-1.5 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-semibold transition flex items-center space-x-1.5 shadow-sm disabled:opacity-50"
               >
                 {actionLoading === 'generate' ? (
@@ -282,7 +354,7 @@ export const AssignmentDetailPage: React.FC = () => {
               <button
                 type="button"
                 onClick={handleVerify}
-                disabled={actionLoading !== null || generatedFiles.length === 0}
+                disabled={actionLoading !== null || generatedFiles.length === 0 || isSubmitted}
                 className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold transition flex items-center space-x-1.5 shadow-sm disabled:opacity-50"
               >
                 {actionLoading === 'verify' ? (
@@ -620,7 +692,7 @@ export const AssignmentDetailPage: React.FC = () => {
                   </div>
                 </div>
 
-                <div>
+                <div className="flex items-center space-x-2">
                   <a
                     href={workflowService.downloadFileUrl(assignment.id, file.id)}
                     download={file.filename}
@@ -673,74 +745,132 @@ export const AssignmentDetailPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Right Column: Student Sign-off and LMS Submission Lock */}
+        {/* Right Column: Student Sign-off and LMS Submission Lock (Phase 6) */}
         <div className="space-y-6">
-          <div className="bg-gradient-to-br from-white to-brand-50/30 border-2 border-brand-200 rounded-2xl p-6 shadow-sm">
-            <div className="flex items-center space-x-2 mb-3">
+          <div className="bg-gradient-to-br from-white to-brand-50/30 border-2 border-brand-200 rounded-2xl p-6 shadow-sm space-y-4">
+            <div className="flex items-center space-x-2 border-b border-brand-100 pb-3">
               <Lock className="w-5 h-5 text-brand-600" />
-              <h3 className="text-base font-bold text-slate-900">Student Sign-off</h3>
+              <h3 className="text-base font-bold text-slate-900">Student Sign-Off & Submission</h3>
             </div>
 
-            <p className="text-xs text-slate-600 leading-relaxed mb-4">
-              Academic integrity requirement: The system will <strong>never submit without your explicit sign-off</strong>. Review generated deliverables and enter notes before granting submission authorization.
-            </p>
-
-            <div className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Student Verification Notes (Optional)
-                </label>
-                <textarea
-                  rows={3}
-                  value={studentNotes}
-                  onChange={(e) => setStudentNotes(e.target.value)}
-                  placeholder="e.g. Reviewed code logic, unit tests, and QA verification scores."
-                  className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-brand-500"
-                />
-              </div>
-
-              <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-[11px] text-amber-800 space-y-1">
-                <div className="font-semibold flex items-center">
-                  <AlertCircle className="w-3.5 h-3.5 mr-1 text-amber-600" />
-                  Cryptographic Integrity Seal
+            {/* Submission Receipt (if already submitted) */}
+            {isSubmitted && submission && (
+              <div className="p-4 bg-emerald-50 rounded-xl border border-emerald-200 text-xs text-emerald-900 space-y-2">
+                <div className="flex items-center space-x-2 font-bold text-emerald-800">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                  <span>LMS Submission Confirmed & Verified</span>
                 </div>
-                <div>Approval binds strictly to the SHA-256 hash of the generated deliverable. Any file change immediately invalidates sign-off.</div>
+                <div className="text-[11px] text-slate-600 space-y-1">
+                  <div>LMS Receipt ID: <span className="font-mono font-bold text-slate-800">{submission.lms_submission_id}</span></div>
+                  <div>Verified At: <span className="font-medium">{submission.verified_at ? new Date(submission.verified_at).toLocaleString() : 'Just now'}</span></div>
+                  <div>SHA-256 Receipt: <span className="font-mono text-[10px] text-slate-500 block truncate">{approval?.file_sha256_checksum}</span></div>
+                </div>
               </div>
+            )}
 
-              <button
-                type="button"
-                disabled={assignment.status !== 'READY_FOR_APPROVAL'}
-                onClick={() => setIsApproved(!isApproved)}
-                className={`w-full py-2.5 px-4 rounded-xl text-xs font-semibold transition shadow-sm flex items-center justify-center space-x-2 ${
-                  assignment.status !== 'READY_FOR_APPROVAL'
-                    ? 'bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200'
-                    : isApproved
-                    ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                    : 'bg-brand-600 text-white hover:bg-brand-700'
-                }`}
-              >
-                <ShieldCheck className="w-4 h-4" />
-                <span>
-                  {assignment.status !== 'READY_FOR_APPROVAL'
-                    ? 'Requires QA Verification First'
-                    : isApproved
-                    ? 'Approved & Locked'
-                    : 'Grant Explicit Approval'}
-                </span>
-              </button>
+            {/* Active Cryptographic Approval Lock (if approved) */}
+            {isApproved && approval && !isSubmitted && (
+              <div className="p-3.5 bg-emerald-50/80 rounded-xl border border-emerald-200 text-xs text-emerald-900 space-y-2">
+                <div className="flex items-center space-x-1.5 font-bold text-emerald-800">
+                  <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                  <span>Cryptographically Signed & Locked</span>
+                </div>
+                <p className="text-[11px] text-slate-600">
+                  Signed at: {new Date(approval.approved_at).toLocaleString()}
+                </p>
+                <div className="text-[10px] font-mono text-slate-500 truncate">
+                  SHA-256 Seal: {approval.file_sha256_checksum}
+                </div>
+              </div>
+            )}
 
-              <button
-                type="button"
-                disabled={!isApproved}
-                className={`w-full py-2.5 px-4 rounded-xl text-xs font-semibold transition shadow-sm ${
-                  isApproved
-                    ? 'bg-slate-900 text-white hover:bg-slate-800'
-                    : 'bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200'
-                }`}
-              >
-                Submit Approved Deliverable to LMS
-              </button>
-            </div>
+            {!isSubmitted && (
+              <>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Academic integrity requirement: The system will <strong>never submit without your explicit sign-off</strong>. Review generated deliverables and enter notes before granting submission authorization.
+                </p>
+
+                {/* Deliverable Selector for Approval */}
+                {generatedFiles.length > 0 && !isApproved && (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Deliverable File to Sign & Submit:
+                    </label>
+                    <select
+                      value={selectedFileId}
+                      onChange={(e) => setSelectedFileId(e.target.value)}
+                      className="w-full p-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                    >
+                      {generatedFiles.map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {f.filename} (v{f.version_number})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Student Verification Notes (Optional)
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={studentNotes}
+                    onChange={(e) => setStudentNotes(e.target.value)}
+                    disabled={isApproved}
+                    placeholder="e.g. Reviewed code logic, unit tests, and QA verification scores."
+                    className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:bg-slate-50 disabled:text-slate-500"
+                  />
+                </div>
+
+                <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-[11px] text-amber-800 space-y-1">
+                  <div className="font-semibold flex items-center">
+                    <AlertCircle className="w-3.5 h-3.5 mr-1 text-amber-600" />
+                    Cryptographic Integrity Seal
+                  </div>
+                  <div>Approval binds strictly to the SHA-256 hash of the generated deliverable. Any file change immediately invalidates sign-off.</div>
+                </div>
+
+                {!isApproved ? (
+                  <button
+                    type="button"
+                    onClick={handleGrantApproval}
+                    disabled={
+                      actionLoading !== null ||
+                      generatedFiles.length === 0 ||
+                      (assignment.status !== 'READY_FOR_APPROVAL' && assignment.status !== 'TESTING')
+                    }
+                    className="w-full py-2.5 px-4 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-semibold transition shadow-sm flex items-center justify-center space-x-2 disabled:opacity-50"
+                  >
+                    {actionLoading === 'approve' ? (
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <ShieldCheck className="w-4 h-4" />
+                    )}
+                    <span>
+                      {assignment.status !== 'READY_FOR_APPROVAL' && assignment.status !== 'TESTING'
+                        ? 'Requires QA Verification First'
+                        : 'Grant Explicit Cryptographic Approval'}
+                    </span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleSubmitToLMS}
+                    disabled={actionLoading !== null}
+                    className="w-full py-2.5 px-4 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-semibold transition shadow-sm flex items-center justify-center space-x-2 disabled:opacity-50"
+                  >
+                    {actionLoading === 'submit' ? (
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Send className="w-4 h-4" />
+                    )}
+                    <span>Submit Approved Deliverable to LMS</span>
+                  </button>
+                )}
+              </>
+            )}
           </div>
         </div>
       </div>

@@ -82,3 +82,13 @@ class BaseLMSClient(ABC):
     async def get_submission_status(self, assignment_id: str) -> LMSSubmissionStatus:
         """Retrieve submission and grading status for a specific assignment."""
         pass
+
+    @abstractmethod
+    async def upload_file(self, file_path: str, filename: Optional[str] = None) -> int:
+        """Upload a deliverable file to the LMS user draft area and return the draft item ID."""
+        pass
+
+    @abstractmethod
+    async def submit_assignment(self, assignment_id: str, draft_item_id: int) -> Dict[str, Any]:
+        """Submit the uploaded deliverable file for grading on the LMS platform."""
+        pass

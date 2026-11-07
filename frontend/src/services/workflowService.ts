@@ -75,6 +75,30 @@ export interface VerificationActionResponse {
   evaluation?: Record<string, any>;
 }
 
+export interface ApprovalItem {
+  id: string;
+  assignment_id: string;
+  user_id: string;
+  generated_file_id: string;
+  file_sha256_checksum: string;
+  is_active: boolean;
+  student_notes?: string;
+  approved_at: string;
+}
+
+export interface SubmissionItem {
+  id: string;
+  assignment_id: string;
+  approval_id: string;
+  generated_file_id: string;
+  lms_submission_id?: string;
+  status: string;
+  lms_response_payload?: Record<string, any>;
+  submitted_at?: string;
+  verified_at?: string;
+  created_at: string;
+}
+
 export const workflowService = {
   analyzeAssignment: async (assignmentId: string): Promise<WorkflowActionResponse> => {
     const response = await api.post<WorkflowActionResponse>(`/workflows/${assignmentId}/analyze`);
@@ -108,6 +132,33 @@ export const workflowService = {
 
   getGeneratedFiles: async (assignmentId: string): Promise<GeneratedFileItem[]> => {
     const response = await api.get<GeneratedFileItem[]>(`/workflows/${assignmentId}/files`);
+    return response.data;
+  },
+
+  grantApproval: async (
+    assignmentId: string,
+    generatedFileId: string,
+    studentNotes?: string
+  ): Promise<ApprovalItem> => {
+    const response = await api.post<ApprovalItem>(`/workflows/${assignmentId}/approve`, {
+      generated_file_id: generatedFileId,
+      student_notes: studentNotes,
+    });
+    return response.data;
+  },
+
+  submitAssignment: async (assignmentId: string): Promise<SubmissionItem> => {
+    const response = await api.post<SubmissionItem>(`/workflows/${assignmentId}/submit`);
+    return response.data;
+  },
+
+  getActiveApproval: async (assignmentId: string): Promise<ApprovalItem | null> => {
+    const response = await api.get<ApprovalItem | null>(`/workflows/${assignmentId}/approval`);
+    return response.data;
+  },
+
+  getLatestSubmission: async (assignmentId: string): Promise<SubmissionItem | null> => {
+    const response = await api.get<SubmissionItem | null>(`/workflows/${assignmentId}/submission`);
     return response.data;
   },
 

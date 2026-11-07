@@ -99,3 +99,36 @@ class VerificationActionResponse(BaseModel):
     message: Optional[str] = None
     sandbox_results: Optional[Dict[str, Any]] = None
     evaluation: Optional[Dict[str, Any]] = None
+
+
+class ApprovalRequest(BaseModel):
+    generated_file_id: str
+    student_notes: Optional[str] = None
+
+
+class ApprovalResponse(BaseModel):
+    id: str
+    assignment_id: str
+    user_id: str
+    generated_file_id: str
+    file_sha256_checksum: str
+    is_active: bool
+    student_notes: Optional[str] = None
+    approved_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class SubmissionResponse(BaseModel):
+    id: str
+    assignment_id: str
+    approval_id: str
+    generated_file_id: str
+    lms_submission_id: Optional[str] = None
+    status: str
+    lms_response_payload: Optional[Dict[str, Any]] = None
+    submitted_at: Optional[datetime] = None
+    verified_at: Optional[datetime] = None
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)

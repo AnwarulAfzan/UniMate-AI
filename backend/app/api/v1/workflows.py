@@ -1,6 +1,6 @@
 import mimetypes
 import os
-from typing import List
+from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import FileResponse
 from sqlalchemy import select
@@ -14,14 +14,18 @@ from app.models.lms import LMSConnection
 from app.models.review import ReviewResult
 from app.models.user import User
 from app.schemas.assignment import (
+    ApprovalRequest,
+    ApprovalResponse,
     ClarifyRequest,
     GeneratedFileResponse,
     ReviewResultResponse,
+    SubmissionResponse,
     VerificationActionResponse,
     WorkflowActionResponse,
 )
 from app.services.agents.orchestrator import GenerationOrchestrator
 from app.services.agents.verifier import VerificationOrchestrator
+from app.services.approval.submission_service import ApprovalSubmissionService
 
 router = APIRouter(prefix="/workflows", tags=["Workflows"])
 
@@ -201,3 +205,72 @@ async def list_assignment_reviews_endpoint(
     res = await db.execute(stmt)
     reviews = res.scalars().all()
     return reviews
+
+
+@router.post("/{assignment_id}/approve", response_model=ApprovalResponse)
+async def approve_assignment_endpoint(
+    assignment_id: str,
+    payload: ApprovalRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Grant explicit student cryptographic approval binding sign-off to deliverable SHA-256."""
+    try:
+        approval = await ApprovalSubmissionService.grant_approval(
+            db=db,
+            assignment_id=assignment_id,
+            generated_file_id=payload.generated_file_id,
+            user_id=current_user.id,
+            student_notes=payload.student_notes,
+        )
+        return approval
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
+
+@router.post("/{assignment_id}/submit", response_model=SubmissionResponse)
+async def submit_assignment_endpoint(
+    assignment_id: str,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Execute authenticated LMS submission with cryptographic hash lock check and verification."""
+    try:
+        submission = await ApprovalSubmissionService.submit_approved_assignment(
+            db=db,
+            assignment_id=assignment_id,
+            user_id=current_user.id,
+        )
+        return submission
+    except PermissionError as e:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e))
+
+
+@router.get("/{assignment_id}/approval", response_model=Optional[ApprovalResponse])
+async def get_active_approval_endpoint(
+    assignment_id: str,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Fetch current active cryptographic approval for assignment."""
+    await _get_authorized_assignment(assignment_id, current_user.id, db)
+    return await ApprovalSubmissionService.get_active_approval(db, assignment_id)
+
+
+@router.get("/{assignment_id}/submission", response_model=Optional[SubmissionResponse])
+async def get_latest_submission_endpoint(
+    assignment_id: str,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Fetch latest confirmed LMS submission record for assignment."""
+    await _get_authorized_assignment(assignment_id, current_user.id, db)
+    return await ApprovalSubmissionService.get_latest_submission(db, assignment_id)

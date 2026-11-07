@@ -239,3 +239,46 @@ class MoodleClient(BaseLMSClient):
             last_modified=parse_moodle_timestamp(submission.get("timemodified")),
             submitted_files=[],
         )
+
+    async def upload_file(self, file_path: str, filename: Optional[str] = None) -> int:
+        """Upload a deliverable file to Moodle user draft file area and return the draft itemid."""
+        if not os.path.exists(file_path):
+            raise FileNotFoundError(f"Deliverable file not found for upload: {file_path}")
+
+        fname = filename or os.path.basename(file_path)
+        upload_url = f"{self.base_url.rstrip('/')}/webservice/upload.php"
+
+        async with self._get_client() as client:
+            with open(file_path, "rb") as f:
+                files = {"file_1": (fname, f, "application/octet-stream")}
+                data = {"token": self.token}
+                response = await client.post(upload_url, data=data, files=files)
+                response.raise_for_status()
+                res_json = response.json()
+
+        if isinstance(res_json, list) and len(res_json) > 0:
+            return int(res_json[0].get("itemid", 0))
+        elif isinstance(res_json, dict) and "itemid" in res_json:
+            return int(res_json.get("itemid", 0))
+        raise MoodleAPIError(f"Failed to obtain draft itemid from Moodle upload: {res_json}")
+
+    async def submit_assignment(self, assignment_id: str, draft_item_id: int) -> Dict[str, Any]:
+        """Save submission draft and submit for grading via mod_assign_save_submission and mod_assign_submit_for_grading."""
+        save_params = {
+            "assignmentid": assignment_id,
+            "plugindata[files_filemanager]": str(draft_item_id),
+        }
+        save_res = await self._call_api("mod_assign_save_submission", save_params)
+
+        submit_params = {
+            "assignmentid": assignment_id,
+            "acceptsubmissionstatement": "1",
+        }
+        submit_res = await self._call_api("mod_assign_submit_for_grading", submit_params)
+
+        return {
+            "save_result": save_res,
+            "submit_result": submit_res,
+            "draft_item_id": draft_item_id,
+            "assignment_id": assignment_id,
+        }
