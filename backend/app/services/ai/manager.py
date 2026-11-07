@@ -31,9 +31,16 @@ T = TypeVar("T")
 class AIModelManager:
     """Manages AI provider adapters, model routing by task complexity, and automatic failover."""
 
+    _global_override_provider: Optional[BaseAIProvider] = None
+
     def __init__(self, db: Optional[AsyncSession] = None):
         self.db = db
         self._custom_providers: Dict[str, BaseAIProvider] = {}
+
+    @classmethod
+    def set_global_override(cls, provider: Optional[BaseAIProvider]) -> None:
+        """Set a global override provider for all AIModelManager instances (ideal for test harnesses)."""
+        cls._global_override_provider = provider
 
     def register_provider(self, name: str, provider: BaseAIProvider) -> None:
         """Register an adapter instance in-memory (useful for testing and overrides)."""
@@ -78,6 +85,9 @@ class AIModelManager:
 
     async def get_providers_for_task(self, task_type: TaskType) -> List[BaseAIProvider]:
         """Return an ordered list of providers for a task (primary first, followed by fallbacks)."""
+        if self._global_override_provider:
+            return [self._global_override_provider]
+
         if self._custom_providers:
             return list(self._custom_providers.values())
 

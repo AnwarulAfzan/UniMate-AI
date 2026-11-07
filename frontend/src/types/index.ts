@@ -47,6 +47,17 @@ export interface AssignmentDetail extends Assignment {
   files: AssignmentFile[];
 }
 
+export interface GeneratedFileItem {
+  id: string;
+  assignment_id: string;
+  version_number: number;
+  file_type: string;
+  filename: string;
+  sha256_checksum: string;
+  content_summary?: string;
+  created_at: string;
+}
+
 export type AssignmentStatus =
   | 'DETECTED'
   | 'DOWNLOADING'

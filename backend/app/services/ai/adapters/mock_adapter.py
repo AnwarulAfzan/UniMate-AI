@@ -1,5 +1,6 @@
 import json
 import time
+import typing
 from decimal import Decimal
 from typing import Any, Dict, List, Optional, Type, TypeVar
 from pydantic import BaseModel
@@ -13,6 +14,47 @@ from app.services.ai.base import (
 )
 
 T = TypeVar("T", bound=BaseModel)
+
+
+def _generate_mock_value_for_type(annotation: Any) -> Any:
+    """Recursively produce a valid default mock value for any Python/Pydantic type annotation."""
+    origin = typing.get_origin(annotation)
+    args = typing.get_args(annotation)
+
+    if origin is typing.Union:
+        # Handle Optional[X] or Union[X, Y, None]
+        non_none_args = [a for a in args if a is not type(None)]
+        if non_none_args:
+            return _generate_mock_value_for_type(non_none_args[0])
+        return None
+
+    if origin is list:
+        elem_cls = args[0] if args else str
+        return [_generate_mock_value_for_type(elem_cls)]
+
+    if origin is dict:
+        val_cls = args[1] if len(args) > 1 else str
+        return {"mock_key": _generate_mock_value_for_type(val_cls)}
+
+    if isinstance(annotation, type) and issubclass(annotation, BaseModel):
+        nested_data = {}
+        for f_name, f_field in annotation.model_fields.items():
+            nested_data[f_name] = _generate_mock_value_for_type(f_field.annotation)
+        return annotation.model_validate(nested_data)
+
+    if annotation is str:
+        return "mock_value"
+    elif annotation is int:
+        return 100
+    elif annotation is float:
+        return 95.5
+    elif annotation is bool:
+        return True
+    elif annotation is list:
+        return ["mock_item"]
+    elif annotation is dict:
+        return {"key": "value"}
+    return None
 
 
 class MockAIProvider(BaseAIProvider):
@@ -88,22 +130,9 @@ class MockAIProvider(BaseAIProvider):
         if self.canned_structured:
             return response_schema.model_validate(self.canned_structured)
 
-        # Build mock fields based on model schema fields
+        # Build mock fields recursively based on model schema fields
         mock_data: Dict[str, Any] = {}
         for name, field in response_schema.model_fields.items():
-            if field.annotation == str:
-                mock_data[name] = f"Mock {name}"
-            elif field.annotation == int:
-                mock_data[name] = 100
-            elif field.annotation == float:
-                mock_data[name] = 95.5
-            elif field.annotation == bool:
-                mock_data[name] = True
-            elif field.annotation == list or getattr(field.annotation, "__origin__", None) == list:
-                mock_data[name] = ["Mock item 1", "Mock item 2"]
-            elif field.annotation == dict or getattr(field.annotation, "__origin__", None) == dict:
-                mock_data[name] = {"key": "value"}
-            else:
-                mock_data[name] = None
+            mock_data[name] = _generate_mock_value_for_type(field.annotation)
 
         return response_schema.model_validate(mock_data)

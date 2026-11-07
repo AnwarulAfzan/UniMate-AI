@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { assignmentService } from '../services/assignmentService';
+import { workflowService, GeneratedFileItem } from '../services/workflowService';
 import { AssignmentDetail, AssignmentFile } from '../types';
 import { StatusBadge } from '../components/common/StatusBadge';
 import {
@@ -14,20 +15,123 @@ import {
   Lock,
   Sparkles,
   RefreshCw,
+  Code2,
+  Calculator,
+  BookOpen,
+  Send,
+  HelpCircle,
+  Check,
+  FileCode,
+  FileSpreadsheet,
+  Package,
 } from 'lucide-react';
 
 export const AssignmentDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const [assignment, setAssignment] = useState<AssignmentDetail | null>(null);
+  const [generatedFiles, setGeneratedFiles] = useState<GeneratedFileItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [clarificationText, setClarificationText] = useState('');
   const [studentNotes, setStudentNotes] = useState('');
   const [isApproved, setIsApproved] = useState(false);
+  const [bannerMessage, setBannerMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const fetchAssignmentData = async () => {
+    if (!id) return;
+    try {
+      const data = await assignmentService.getAssignmentDetail(id);
+      setAssignment(data);
+      const files = await workflowService.getGeneratedFiles(id);
+      setGeneratedFiles(files);
+    } catch (err: any) {
+      console.error('Failed to load assignment detail:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    if (id) {
-      assignmentService.getAssignmentDetail(id).then(setAssignment).finally(() => setLoading(false));
-    }
+    fetchAssignmentData();
   }, [id]);
+
+  const handleAnalyze = async () => {
+    if (!id) return;
+    setActionLoading('analyze');
+    setBannerMessage(null);
+    try {
+      const res = await workflowService.analyzeAssignment(id);
+      await fetchAssignmentData();
+      if (res.is_ambiguous) {
+        setBannerMessage({
+          type: 'error',
+          text: 'Ambiguity detected in assignment brief. Student clarification is required before generation.',
+        });
+      } else {
+        setBannerMessage({
+          type: 'success',
+          text: 'Assignment requirements and rubric successfully analyzed!',
+        });
+      }
+    } catch (err: any) {
+      setBannerMessage({
+        type: 'error',
+        text: err.response?.data?.detail || 'Failed to analyze assignment requirements.',
+      });
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const handleClarify = async () => {
+    if (!id || !clarificationText.trim()) return;
+    setActionLoading('clarify');
+    setBannerMessage(null);
+    try {
+      await workflowService.clarifyAssignment(id, clarificationText.trim());
+      setClarificationText('');
+      await fetchAssignmentData();
+      setBannerMessage({
+        type: 'success',
+        text: 'Clarification submitted. Assignment updated and ready for generation.',
+      });
+    } catch (err: any) {
+      setBannerMessage({
+        type: 'error',
+        text: err.response?.data?.detail || 'Failed to submit clarification.',
+      });
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const handleGenerate = async () => {
+    if (!id) return;
+    setActionLoading('generate');
+    setBannerMessage(null);
+    try {
+      const res = await workflowService.generateAssignment(id);
+      await fetchAssignmentData();
+      if (res.status === 'NEEDS_STUDENT_INPUT') {
+        setBannerMessage({
+          type: 'error',
+          text: 'Cannot generate solution: student clarification is required first.',
+        });
+      } else {
+        setBannerMessage({
+          type: 'success',
+          text: `Autonomous solution generated successfully! Created ${res.files_count || 'deliverable'} files.`,
+        });
+      }
+    } catch (err: any) {
+      setBannerMessage({
+        type: 'error',
+        text: err.response?.data?.detail || 'Autonomous generation pipeline encountered an error.',
+      });
+    } finally {
+      setActionLoading(null);
+    }
+  };
 
   if (loading) {
     return (
@@ -48,6 +152,8 @@ export const AssignmentDetailPage: React.FC = () => {
     );
   }
 
+  const taskSpec = assignment.task_specification;
+
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
       {/* Back button */}
@@ -59,7 +165,33 @@ export const AssignmentDetailPage: React.FC = () => {
         Back to assignments list
       </Link>
 
-      {/* Header */}
+      {/* Banner message */}
+      {bannerMessage && (
+        <div
+          className={`p-4 rounded-xl text-xs font-medium flex items-center justify-between ${
+            bannerMessage.type === 'success'
+              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+              : 'bg-amber-50 text-amber-800 border border-amber-200'
+          }`}
+        >
+          <div className="flex items-center space-x-2">
+            {bannerMessage.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+            ) : (
+              <AlertCircle className="w-4 h-4 text-amber-600" />
+            )}
+            <span>{bannerMessage.text}</span>
+          </div>
+          <button
+            onClick={() => setBannerMessage(null)}
+            className="text-slate-400 hover:text-slate-600 text-xs font-bold"
+          >
+            ×
+          </button>
+        </div>
+      )}
+
+      {/* Header with Actions */}
       <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
@@ -77,20 +209,242 @@ export const AssignmentDetailPage: React.FC = () => {
               </div>
             )}
           </div>
-          <div>
+          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
             <StatusBadge status={assignment.status} />
+
+            <div className="flex items-center space-x-2">
+              <button
+                type="button"
+                onClick={handleAnalyze}
+                disabled={actionLoading !== null}
+                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition flex items-center space-x-1.5 disabled:opacity-50"
+              >
+                {actionLoading === 'analyze' ? (
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <HelpCircle className="w-3.5 h-3.5 text-slate-500" />
+                )}
+                <span>Analyze Requirements</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleGenerate}
+                disabled={actionLoading !== null || assignment.status === 'NEEDS_STUDENT_INPUT'}
+                className="px-3.5 py-1.5 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-semibold transition flex items-center space-x-1.5 shadow-sm disabled:opacity-50"
+              >
+                {actionLoading === 'generate' ? (
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="w-3.5 h-3.5 text-brand-200" />
+                )}
+                <span>Generate Solution Draft</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
 
+      {/* Ambiguity / Clarification Alert Form */}
+      {(assignment.status === 'NEEDS_STUDENT_INPUT' || assignment.needs_clarification_prompt) && (
+        <div className="bg-amber-50 border-2 border-amber-300 rounded-2xl p-6 shadow-sm space-y-4">
+          <div className="flex items-start space-x-3">
+            <div className="p-2 bg-amber-100 rounded-xl text-amber-800">
+              <AlertCircle className="w-5 h-5 text-amber-700" />
+            </div>
+            <div className="space-y-1 flex-1">
+              <h3 className="text-sm font-bold text-amber-900">
+                Academic Clarification Needed Before Generation
+              </h3>
+              <p className="text-xs text-amber-800 leading-relaxed">
+                The assignment analysis agent detected missing parameters, ambiguous instructions, or contradictory guidelines in the brief. UniMate AI will never invent assumptions without student guidance.
+              </p>
+              {assignment.needs_clarification_prompt && (
+                <div className="mt-2 p-3 bg-white/80 rounded-xl border border-amber-200 text-xs font-medium text-amber-950">
+                  <span className="font-bold text-amber-900 block mb-1">Analyst Query:</span>
+                  {assignment.needs_clarification_prompt}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="space-y-2 pt-2 border-t border-amber-200">
+            <label className="block text-xs font-semibold text-amber-900">
+              Your Clarification / Course Specifics:
+            </label>
+            <textarea
+              rows={3}
+              value={clarificationText}
+              onChange={(e) => setClarificationText(e.target.value)}
+              placeholder="e.g. The professor mentioned in lecture to assume frictionless boundary conditions and use Python 3.12."
+              className="w-full p-3 bg-white border border-amber-300 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"
+            />
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={handleClarify}
+                disabled={actionLoading === 'clarify' || !clarificationText.trim()}
+                className="px-4 py-2 bg-amber-700 hover:bg-amber-800 text-white rounded-xl text-xs font-semibold transition flex items-center space-x-1.5 shadow-sm disabled:opacity-50"
+              >
+                {actionLoading === 'clarify' ? (
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Send className="w-3.5 h-3.5" />
+                )}
+                <span>Submit Clarification & Resume</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Task Specification Card */}
+      {taskSpec && (
+        <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div className="flex items-center space-x-2">
+              {taskSpec.category === 'programming' ? (
+                <Code2 className="w-5 h-5 text-indigo-600" />
+              ) : taskSpec.category === 'math_engineering' ? (
+                <Calculator className="w-5 h-5 text-emerald-600" />
+              ) : (
+                <BookOpen className="w-5 h-5 text-brand-600" />
+              )}
+              <h2 className="text-base font-semibold text-slate-900">Extracted Task Specification</h2>
+            </div>
+            <div className="flex items-center space-x-2">
+              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-800">
+                {taskSpec.category?.toUpperCase() || 'GENERAL'}
+              </span>
+              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-800">
+                {taskSpec.primary_discipline || 'University Course'}
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div className="p-3 bg-slate-50 rounded-xl">
+              <span className="text-slate-400 block mb-0.5">Referencing Style</span>
+              <span className="font-semibold text-slate-800">{taskSpec.referencing_style || 'IEEE'}</span>
+            </div>
+            <div className="p-3 bg-slate-50 rounded-xl">
+              <span className="text-slate-400 block mb-0.5">Target Length</span>
+              <span className="font-semibold text-slate-800">
+                {taskSpec.word_count_target ? `~${taskSpec.word_count_target} words` : 'Code Deliverable'}
+              </span>
+            </div>
+            <div className="p-3 bg-slate-50 rounded-xl">
+              <span className="text-slate-400 block mb-0.5">Languages / Tools</span>
+              <span className="font-semibold text-slate-800">
+                {taskSpec.required_languages?.length ? taskSpec.required_languages.join(', ') : 'Standard'}
+              </span>
+            </div>
+            <div className="p-3 bg-slate-50 rounded-xl">
+              <span className="text-slate-400 block mb-0.5">Confidence Score</span>
+              <span className="font-semibold text-emerald-700">
+                {taskSpec.confidence_score ? `${Math.round(taskSpec.confidence_score * 100)}%` : '95%'}
+              </span>
+            </div>
+          </div>
+
+          {/* Rubric Criteria */}
+          {taskSpec.rubric && taskSpec.rubric.length > 0 && (
+            <div className="space-y-2 pt-2">
+              <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                Marking Rubric Breakdown
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {taskSpec.rubric.map((crit: any, idx: number) => (
+                  <div key={idx} className="p-3 bg-slate-50 rounded-xl text-xs space-y-1">
+                    <div className="flex items-center justify-between font-semibold text-slate-800">
+                      <span>{crit.criterion_name}</span>
+                      <span className="text-brand-600 bg-brand-50 px-2 py-0.5 rounded text-[11px]">
+                        {crit.max_points} pts
+                      </span>
+                    </div>
+                    <p className="text-slate-500 text-[11px] leading-relaxed">{crit.description}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Generated Deliverables Section */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div className="flex items-center space-x-2">
+            <Package className="w-5 h-5 text-brand-600" />
+            <h2 className="text-base font-semibold text-slate-900">Generated Solution Deliverables</h2>
+          </div>
+          <span className="text-xs text-slate-500 font-medium">
+            {generatedFiles.length} file{generatedFiles.length === 1 ? '' : 's'} ready
+          </span>
+        </div>
+
+        {generatedFiles.length === 0 ? (
+          <div className="text-center py-8 text-xs text-slate-500">
+            No solution deliverables generated yet. Click <strong>Generate Solution Draft</strong> above to start autonomous generation.
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {generatedFiles.map((file) => (
+              <div
+                key={file.id}
+                className="flex flex-col sm:flex-row sm:items-center justify-between p-3.5 bg-slate-50 hover:bg-slate-100/80 rounded-xl border border-slate-200 transition gap-3"
+              >
+                <div className="flex items-center space-x-3">
+                  <div className="p-2 bg-white rounded-lg border border-slate-200">
+                    {file.file_type === 'pdf' ? (
+                      <FileText className="w-4 h-4 text-rose-500" />
+                    ) : file.file_type === 'docx' ? (
+                      <FileSpreadsheet className="w-4 h-4 text-blue-500" />
+                    ) : file.file_type === 'zip' ? (
+                      <Package className="w-4 h-4 text-amber-500" />
+                    ) : (
+                      <FileCode className="w-4 h-4 text-emerald-500" />
+                    )}
+                  </div>
+                  <div>
+                    <div className="flex items-center space-x-2">
+                      <span className="text-xs font-semibold text-slate-900">{file.filename}</span>
+                      <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded bg-brand-50 text-brand-700">
+                        v{file.version_number}
+                      </span>
+                    </div>
+                    {file.content_summary && (
+                      <p className="text-[11px] text-slate-500 mt-0.5">{file.content_summary}</p>
+                    )}
+                    <div className="text-[10px] font-mono text-slate-400 mt-1">
+                      SHA-256: {file.sha256_checksum}
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <a
+                    href={workflowService.downloadFileUrl(assignment.id, file.id)}
+                    download={file.filename}
+                    className="inline-flex items-center px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg text-xs font-medium transition shadow-sm space-x-1"
+                  >
+                    <Download className="w-3.5 h-3.5 text-slate-500" />
+                    <span>Download</span>
+                  </a>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left Column: Instructions and Deliverables */}
+        {/* Left Column: Instructions and Attachments */}
         <div className="lg:col-span-2 space-y-6">
-          {/* Assignment Description */}
           <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
             <h2 className="text-base font-semibold text-slate-900 mb-3 flex items-center">
               <FileText className="w-4 h-4 mr-2 text-brand-600" />
-              Original Instructions
+              Original Assignment Instructions
             </h2>
             <div className="text-sm text-slate-600 leading-relaxed whitespace-pre-wrap">
               {assignment.description_text || 'No textual description provided by LMS.'}
@@ -99,7 +453,7 @@ export const AssignmentDetailPage: React.FC = () => {
             {assignment.files && assignment.files.length > 0 && (
               <div className="mt-4 pt-4 border-t border-slate-100">
                 <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">
-                  LMS Attachments ({assignment.files.length})
+                  LMS Course Attachments ({assignment.files.length})
                 </h4>
                 <div className="space-y-2">
                   {assignment.files.map((file: AssignmentFile) => (
@@ -119,45 +473,9 @@ export const AssignmentDetailPage: React.FC = () => {
               </div>
             )}
           </div>
-
-          {/* Independent Verification & QA Report Card */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center space-x-2">
-                <ShieldCheck className="w-5 h-5 text-emerald-600" />
-                <h2 className="text-base font-semibold text-slate-900">Independent QA Verification Report</h2>
-              </div>
-              <span className="bg-emerald-50 text-emerald-800 text-xs font-semibold px-2.5 py-0.5 rounded-full border border-emerald-200">
-                Score: 98.5%
-              </span>
-            </div>
-
-            <div className="space-y-3">
-              <div className="p-3.5 bg-emerald-50/60 rounded-xl border border-emerald-100 text-xs text-emerald-900">
-                <p className="font-semibold mb-1 flex items-center">
-                  <CheckCircle2 className="w-4 h-4 mr-1.5 text-emerald-600" />
-                  Deterministic Sandbox Verification Passed
-                </p>
-                <p className="text-slate-600">
-                  Code executed in isolated Docker runner with zero network access. All 12 unit tests and memory constraints passed without faults.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 text-xs">
-                <div className="p-3 bg-slate-50 rounded-xl">
-                  <span className="text-slate-400 block mb-0.5">Rubric Coverage</span>
-                  <span className="font-semibold text-slate-800">100% Complete</span>
-                </div>
-                <div className="p-3 bg-slate-50 rounded-xl">
-                  <span className="text-slate-400 block mb-0.5">Improvement Cycles</span>
-                  <span className="font-semibold text-slate-800">1 of 3 Max</span>
-                </div>
-              </div>
-            </div>
-          </div>
         </div>
 
-        {/* Right Column: Student Cryptographic Approval Card */}
+        {/* Right Column: Student Sign-off and LMS Submission Lock */}
         <div className="space-y-6">
           <div className="bg-gradient-to-br from-white to-brand-50/30 border-2 border-brand-200 rounded-2xl p-6 shadow-sm">
             <div className="flex items-center space-x-2 mb-3">
@@ -178,7 +496,7 @@ export const AssignmentDetailPage: React.FC = () => {
                   rows={3}
                   value={studentNotes}
                   onChange={(e) => setStudentNotes(e.target.value)}
-                  placeholder="e.g. Reviewed code logic and unit tests. Verified AVL balancing calculations."
+                  placeholder="e.g. Reviewed code logic and unit tests. Verified calculations."
                   className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-brand-500"
                 />
               </div>

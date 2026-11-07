@@ -42,3 +42,31 @@ class AssignmentDetailResponse(AssignmentResponse):
     files: List[AssignmentFileResponse] = []
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class GeneratedFileResponse(BaseModel):
+    id: str
+    assignment_id: str
+    version_number: int
+    file_type: str
+    filename: str
+    sha256_checksum: str
+    content_summary: Optional[str] = None
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ClarifyRequest(BaseModel):
+    clarification: str
+
+
+class WorkflowActionResponse(BaseModel):
+    assignment_id: str
+    status: str
+    message: Optional[str] = None
+    task_specification: Optional[Dict[str, Any]] = None
+    is_ambiguous: Optional[bool] = None
+    clarification_prompt: Optional[str] = None
+    files_count: Optional[int] = None
+    files: Optional[List[Dict[str, Any]]] = None

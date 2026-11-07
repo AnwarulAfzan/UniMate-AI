@@ -204,14 +204,16 @@ async def test_moodle_get_assignments(mock_client: MoodleClient):
 
 
 @pytest.mark.asyncio
-async def test_moodle_download_file(mock_client: MoodleClient, tmp_path):
-    dest = str(tmp_path / "turbine_specs.pdf")
-    checksum = await mock_client.download_file("https://moodle.university.edu/files/turbine_specs.pdf", dest)
-    assert os.path.exists(dest)
-    assert len(checksum) == 64
-    with open(dest, "rb") as f:
-        content = f.read()
-    assert b"Mock Turbine Specs PDF Content" in content
+async def test_moodle_download_file(mock_client: MoodleClient):
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        dest = os.path.join(td, "turbine_specs.pdf")
+        checksum = await mock_client.download_file("https://moodle.university.edu/files/turbine_specs.pdf", dest)
+        assert os.path.exists(dest)
+        assert len(checksum) == 64
+        with open(dest, "rb") as f:
+            content = f.read()
+        assert b"Mock Turbine Specs PDF Content" in content
 
 
 # --- INTEGRATION TESTS FOR SYNC SERVICE ---

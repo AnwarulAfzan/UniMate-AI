@@ -6,7 +6,10 @@ celery_app = Celery(
     "unimate_worker",
     broker=settings.REDIS_URL,
     backend=settings.REDIS_URL,
-    include=["app.workers.lms_tasks"],
+    include=[
+        "app.workers.lms_tasks",
+        "app.workers.workflow_tasks",
+    ],
 )
 
 # Celery Configuration
