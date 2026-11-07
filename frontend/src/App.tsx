@@ -6,6 +6,7 @@ import { DashboardPage } from './pages/DashboardPage';
 import { AssignmentsPage } from './pages/AssignmentsPage';
 import { AssignmentDetailPage } from './pages/AssignmentDetailPage';
 import { LMSConnectionsPage } from './pages/LMSConnectionsPage';
+import { SettingsPage } from './pages/SettingsPage';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 
@@ -49,7 +50,7 @@ export const App: React.FC = () => {
           <Route path="assignments" element={<AssignmentsPage />} />
           <Route path="assignments/:id" element={<AssignmentDetailPage />} />
           <Route path="lms-connections" element={<LMSConnectionsPage />} />
-          <Route path="settings" element={<LMSConnectionsPage />} />
+          <Route path="settings" element={<SettingsPage />} />
         </Route>
 
         {/* Fallback */}
