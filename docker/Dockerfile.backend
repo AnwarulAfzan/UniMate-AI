@@ -1,27 +1,60 @@
-# UniMate AI Backend Dockerfile
-FROM python:3.12-slim
+# Multi-stage production Dockerfile for UniMate AI Backend
+# Stage 1: Build virtual environment with all compiled dependencies
+FROM python:3.12-slim AS builder
+
+WORKDIR /build
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    libpq-dev \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+COPY backend/requirements.txt .
+RUN pip install --no-cache-dir --upgrade pip \
+    && pip install --no-cache-dir -r requirements.txt
+
+# Stage 2: Runtime image
+FROM python:3.12-slim AS runner
 
 WORKDIR /app
 
-# Install system dependencies
+# Install minimal runtime dependencies (libpq for postgres, curl for healthchecks)
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
+    libpq5 \
     curl \
-    libpq-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy dependency specifications
-COPY backend/requirements.txt /app/requirements.txt
+# Copy virtual environment from builder stage
+COPY --from=builder /opt/venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
 
-# Install python dependencies
-RUN pip install --no-cache-dir -r requirements.txt
+# Create non-root unimate system user and group (UID 10001)
+RUN groupadd -g 10001 unimate && \
+    useradd -u 10001 -g unimate -m -s /bin/bash unimate
 
-# Copy backend source code and migrations
+# Copy backend application source code and migrations
 COPY backend /app
 
-# Create storage directories
-RUN mkdir -p /app/storage/uploads /app/storage/generated
+# Copy entrypoint script and ensure Unix line endings
+COPY docker/entrypoint.sh /entrypoint.sh
+RUN sed -i 's/\r$//' /entrypoint.sh && chmod +x /entrypoint.sh
+
+# Create persistent storage directories with appropriate permissions
+RUN mkdir -p /app/storage/uploads /app/storage/generated && \
+    chown -R unimate:unimate /app
+
+USER unimate
 
 EXPOSE 8000
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD curl -f http://localhost:8000/api/v1/health || exit 1
+
+ENTRYPOINT ["/entrypoint.sh"]
+CMD ["backend"]

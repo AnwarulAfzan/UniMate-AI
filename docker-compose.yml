@@ -1,67 +1,143 @@
 services:
-  # PostgreSQL 16
+  # PostgreSQL 16 Relational Store
   postgres:
     image: postgres:16-alpine
     container_name: unimate-postgres
-    restart: always
+    restart: unless-stopped
     environment:
-      POSTGRES_USER: unimate_user
-      POSTGRES_PASSWORD: unimate_password
-      POSTGRES_DB: unimate_db
+      POSTGRES_USER: ${POSTGRES_USER:-unimate_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-unimate_password}
+      POSTGRES_DB: ${POSTGRES_DB:-unimate_db}
     ports:
       - "${POSTGRES_PORT:-5433}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U unimate_user -d unimate_db"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-unimate_user} -d ${POSTGRES_DB:-unimate_db}"]
       interval: 5s
       timeout: 5s
       retries: 5
+    networks:
+      - unimate-network
 
-  # Redis for Celery & caching
+  # Redis Message Broker & Result Backend
   redis:
     image: redis:7-alpine
     container_name: unimate-redis
-    restart: always
+    restart: unless-stopped
     ports:
       - "${REDIS_PORT:-6379}:6379"
     volumes:
       - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - unimate-network
 
-  # FastAPI Backend
+  # FastAPI REST Application Server
   backend:
     build:
       context: .
       dockerfile: docker/Dockerfile.backend
     container_name: unimate-backend
-    restart: always
+    restart: unless-stopped
+    command: ["backend"]
     depends_on:
       postgres:
         condition: service_healthy
       redis:
-        condition: service_started
+        condition: service_healthy
     environment:
-      DATABASE_URL: postgresql+asyncpg://unimate_user:unimate_password@postgres:5432/unimate_db
+      ENVIRONMENT: production
+      DEBUG: "False"
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-unimate_user}:${POSTGRES_PASSWORD:-unimate_password}@postgres:5432/${POSTGRES_DB:-unimate_db}
       REDIS_URL: redis://redis:6379/0
+      CELERY_ALWAYS_EAGER: "False"
       SECRET_KEY: ${SECRET_KEY:-dev-super-secret-key-change-in-production-min-32-chars}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:-G-f_fLh3XJ-Zp8e7Z_k29a9Wv9k4Z4b9l8d7s6a5m4k=}
-      ENVIRONMENT: production
+      BACKEND_CORS_ORIGINS: ${BACKEND_CORS_ORIGINS:-http://localhost,http://localhost:80,http://127.0.0.1,http://127.0.0.1:80}
+      STORAGE_DIR: /app/storage
+      UPLOAD_DIR: /app/storage/uploads
+      GENERATED_DIR: /app/storage/generated
+      WORKERS: 4
     ports:
       - "8000:8000"
     volumes:
       - storage_data:/app/storage
+    networks:
+      - unimate-network
 
-  # Frontend Nginx
+  # Celery Asynchronous Worker
+  celery-worker:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.backend
+    container_name: unimate-celery-worker
+    restart: unless-stopped
+    command: ["worker"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      ENVIRONMENT: production
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-unimate_user}:${POSTGRES_PASSWORD:-unimate_password}@postgres:5432/${POSTGRES_DB:-unimate_db}
+      REDIS_URL: redis://redis:6379/0
+      CELERY_ALWAYS_EAGER: "False"
+      SECRET_KEY: ${SECRET_KEY:-dev-super-secret-key-change-in-production-min-32-chars}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-G-f_fLh3XJ-Zp8e7Z_k29a9Wv9k4Z4b9l8d7s6a5m4k=}
+      STORAGE_DIR: /app/storage
+      UPLOAD_DIR: /app/storage/uploads
+      GENERATED_DIR: /app/storage/generated
+      CELERY_CONCURRENCY: 4
+    volumes:
+      - storage_data:/app/storage
+    networks:
+      - unimate-network
+
+  # Celery Beat Periodic Scheduler (Automatic LMS Detection)
+  celery-beat:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.backend
+    container_name: unimate-celery-beat
+    restart: unless-stopped
+    command: ["beat"]
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      ENVIRONMENT: production
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-unimate_user}:${POSTGRES_PASSWORD:-unimate_password}@postgres:5432/${POSTGRES_DB:-unimate_db}
+      REDIS_URL: redis://redis:6379/0
+      CELERY_ALWAYS_EAGER: "False"
+      SECRET_KEY: ${SECRET_KEY:-dev-super-secret-key-change-in-production-min-32-chars}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-G-f_fLh3XJ-Zp8e7Z_k29a9Wv9k4Z4b9l8d7s6a5m4k=}
+    networks:
+      - unimate-network
+
+  # React Frontend & Nginx Reverse Proxy
   frontend:
     build:
       context: .
       dockerfile: docker/Dockerfile.frontend
     container_name: unimate-frontend
-    restart: always
+    restart: unless-stopped
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     ports:
-      - "80:80"
+      - "${FRONTEND_PORT:-80}:80"
+    networks:
+      - unimate-network
+
+networks:
+  unimate-network:
+    driver: bridge
 
 volumes:
   postgres_data:

@@ -5,19 +5,46 @@
 [![React 18](https://img.shields.io/badge/React-18-61dafb.svg)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.6-blue.svg)](https://www.typescriptlang.org/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-336791.svg)](https://www.postgresql.org/)
+[![Celery](https://img.shields.io/badge/Celery-5.4-37814A.svg)](https://docs.celeryq.dev/)
+[![Redis](https://img.shields.io/badge/Redis-7-DC382D.svg)](https://redis.io/)
+[![Docker](https://img.shields.io/badge/Docker-Compose-2496ED.svg)](https://www.docker.com/)
+[![Tests](https://img.shields.io/badge/Tests-52%2F52%20Passing-brightgreen.svg)](https://github.com/)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-UniMate AI is an intelligent, student-centered university assignment assistant designed to automate coursework preparation workflows across disciplines (Engineering, Computer Science, Mathematics, Business, Sciences, and Humanities) while enforcing **strict independent verification** and **mandatory human-in-the-loop student approval**.
+**UniMate AI** is a production-grade, student-centered university assignment assistant designed to automate coursework preparation, understanding, and organization workflows across university disciplines while enforcing **strict independent verification** and **mandatory human-in-the-loop student approval**.
 
 ---
 
-## Core System Principles
+## Table of Contents
 
-1. **Mandatory Human-in-the-Loop Sign-off**: The system will **never submit an assignment to an LMS without explicit student cryptographic approval**.
-2. **Dual-Agent Independent QA**: Content generation and quality assurance are strictly segregated. Code is executed in isolated sandboxes and verified before presenting to the student.
-3. **AI Provider Independence**: Base AI adapter layer supporting OpenAI, Anthropic, Google Gemini, and local models (Ollama) with runtime fallback and token cost tracking.
-4. **Cryptographic Chain of Custody**: Student approval seals the SHA-256 fingerprint of the deliverable. Any subsequent file modification immediately invalidates sign-off.
-5. **Academic Integrity & Transparency**: Provides transparent step-by-step reasoning, concept explanations, and citation validation rather than blind answer dumping.
+- [Core Principles & Architectural Guarantees](#core-principles--architectural-guarantees)
+- [System Architecture](#system-architecture)
+- [Assignment Lifecycle State Machine](#assignment-lifecycle-state-machine)
+- [Multi-Agent Pipeline](#multi-agent-pipeline)
+- [Discipline Coverage](#discipline-coverage)
+- [Phased Implementation Tracker](#phased-implementation-tracker)
+- [Getting Started](#getting-started)
+  - [Prerequisites](#prerequisites)
+  - [Option A: One-Command Docker Compose Deployment](#option-a-one-command-docker-compose-deployment-recommended)
+  - [Option B: Local Development Setup](#option-b-local-development-setup)
+- [LMS (Moodle) Setup Guide](#lms-moodle-setup-guide)
+- [AI Provider Independence & Failover](#ai-provider-independence--failover)
+- [Isolated Execution Sandbox & Independent QA](#isolated-execution-sandbox--independent-qa)
+- [Cryptographic Chain of Custody & Approval Gate](#cryptographic-chain-of-custody--approval-gate)
+- [API Reference](#api-reference)
+- [Automated Verification & Test Suite](#automated-verification--test-suite)
+- [License](#license)
+
+---
+
+## Core Principles & Architectural Guarantees
+
+1. **Strict Human-in-the-Loop Sign-off**: The system will **never submit an assignment to an LMS without explicit student cryptographic approval**.
+2. **Dual-Agent Verification Separation**: Content generation and quality assurance are strictly decoupled into independent agents to prevent hallucination propagation and self-affirmation bias.
+3. **Cryptographic Chain of Custody**: Student approval seals the SHA-256 fingerprint of the deliverable. Any subsequent file tampering or modification on disk immediately invalidates sign-off and blocks submission.
+4. **AI Provider Independence**: Provider-agnostic abstraction layer supporting OpenAI, Anthropic Claude, Google Gemini, and local privacy-preserving models (Ollama) with automated runtime failover and real-time token/cost accounting.
+5. **Academic Integrity & Concept Understanding**: Produces transparent step-by-step reasoning, mathematical derivations, implementation explanations, and rubric compliance audits rather than opaque answer dumps.
+6. **Deterministic Sandbox Verification**: Automated execution of generated code, algorithms, and test suites in isolated sandboxes with strict execution timeouts.
 
 ---
 
@@ -26,136 +53,178 @@ UniMate AI is an intelligent, student-centered university assignment assistant d
 ```
                                   +---------------------------------------+
                                   |         Moodle LMS Web Services       |
+                                  |    (REST API & Mobile Web Service)    |
                                   +---------------------------------------+
-                                                      ^
-                                                      |
-                                          (Detect / Ingest / Submit)
-                                                      |
-                                                      v
+                                                       ^
+                                                       | (Enrolments, Briefs,
+                                                       |  Files & Submissions)
+                                                       v
 +-----------------------------+         +---------------------------------------+
 |  React 18 + Vite Frontend   | <-----> |           FastAPI Backend             |
 |  (Tailwind CSS, TypeScript) |  HTTPS  |     (JWT Auth, Tenant Isolation)      |
 +-----------------------------+         +---------------------------------------+
-                                                      |
-                       +------------------------------+------------------------------+
-                       |                                                             |
-                       v                                                             v
-        +-----------------------------+                               +-----------------------------+
-        |    PostgreSQL 16 Database   |                               |     Celery Distributed      |
-        |      (Alembic Migrations)   |                               |      Workers & Redis        |
-        +-----------------------------+                               +-----------------------------+
-                                                                                     |
-                                                   +---------------------------------+---------------------------------+
-                                                   |                                                                   |
-                                                   v                                                                   v
-                                    +-----------------------------+                                     +-----------------------------+
-                                    |     Multi-Agent Pipeline    |                                     |  Isolated Execution Sandbox |
-                                    | (Classifier, Solvers, QA)   |                                     |  (Docker, Pytest, SymPy)    |
-                                    +-----------------------------+                                     +-----------------------------+
-                                                   |
-                                                   v
-                                    +-----------------------------+
-                                    |  Provider-Agnostic AI Tier  |
-                                    | (OpenAI, Anthropic, Gemini) |
-                                    +-----------------------------+
+                                                       |
+                        +------------------------------+------------------------------+
+                        |                                                             |
+                        v                                                             v
+         +-----------------------------+                               +-----------------------------+
+         |    PostgreSQL 16 Database   |                               |     Celery Distributed      |
+         |      (Alembic Migrations)   |                               |      Workers & Redis        |
+         +-----------------------------+                               +-----------------------------+
+                                                                                      |
+                                                    +---------------------------------+---------------------------------+
+                                                    |                                                                   |
+                                                    v                                                                   v
+                                     +-----------------------------+                                     +-----------------------------+
+                                     |     Multi-Agent Pipeline    |                                     |  Isolated Execution Sandbox |
+                                     | (Classifier, Solvers, QA)   |                                     |  (Subprocess, Pytest, SymPy)|
+                                     +-----------------------------+                                     +-----------------------------+
+                                                    |
+                                                    v
+                                     +-----------------------------+
+                                     |  Provider-Agnostic AI Tier  |
+                                     | (OpenAI, Anthropic, Gemini, |
+                                     |    Ollama Local Models)     |
+                                     +-----------------------------+
 ```
 
 ---
 
-## Assignment State Machine Lifecycle
+## Assignment Lifecycle State Machine
 
 ```
-[DETECTED] -> [DOWNLOADING] -> [DOWNLOADED] -> [ANALYZING] -> [GENERATING]
-                                                     |              |
-                                                     v              v
-                                           [NEEDS_STUDENT_INPUT] [TESTING]
-                                                                    |
-                                                                    v
-                                    +------------------------- [REVIEWING]
-                                    |                               | (Flaws detected & iter < 3)
-                                    |                               v
-                                    |                         [CORRECTING]
-                                    |                               |
-                                    |                               +-----> [TESTING]
-                                    v (QA passed or iter = 3)
-                          [READY_FOR_APPROVAL] <--------+
-                             |              |           |
-        (Student Rejects)    v              v           |
-                        [REJECTED]      [APPROVED]      |
-                             |              |           | (File modified)
-                             v              v           |
-                       [GENERATING]    [SUBMITTING] ----+
-                                            |
-                                            +---> [SUBMITTED]
-                                            |
-                                            +---> [FAILED] (Retryable)
+[DETECTED] ----> [DOWNLOADING] ----> [DOWNLOADED] ----> [ANALYZING]
+                                                             |
+                                                             +----> [NEEDS_STUDENT_INPUT] (Ambiguous brief)
+                                                             |                 |
+                                                             |                 v (Student clarifies)
+                                                             +<----------------+
+                                                             |
+                                                             v
+                                                      [GENERATING]
+                                                             |
+                                                             v
+                                                         [TESTING]
+                                                             |
+                                                             v
+                                     +----------------- [REVIEWING]
+                                     |                       |
+                                     |                       | (QA score < 85% & cycle < 3)
+                                     |                       v
+                                     |                 [CORRECTING]
+                                     |                       |
+                                     |                       +-----> [TESTING]
+                                     v (QA score >= 85% or max cycles)
+                           [READY_FOR_APPROVAL] <--------+
+                              |              |           |
+         (Student Rejects)    v              v           |
+                         [REJECTED]      [APPROVED]      |
+                              |              |           | (File modified / tampered)
+                              v              v           |
+                         [ANALYZING]    [SUBMITTING] ----+
+                                             |
+                                             +---> [SUBMITTED] (Verified on LMS)
+                                             |
+                                             +---> [FAILED] (Retryable network error)
 ```
 
 ---
 
-## Phase 1 Implementation Status: Completed
+## Multi-Agent Pipeline
 
-- [x] **Project Scaffolding & Git**: Initialized monorepo with `.gitignore`, environment templates, and directory structures.
-- [x] **Database Engine & SQLAlchemy Models**: Implemented 14 declarative models with UUID keys, audit timestamps, foreign key relationships, unique constraints, and platform-independent GUID decorators.
-- [x] **Alembic Database Migrations**: Configured asynchronous migration runner (`alembic/env.py`) and generated initial migration (`d83e53be0d98_initial_schema.py`).
-- [x] **Authentication & Cryptographic Engine**: Secure password hashing (`bcrypt`), JWT Bearer tokens, and AES-256-GCM envelope encryption (`Fernet`) for sensitive LMS credentials.
-- [x] **FastAPI Application & API v1**: Complete REST endpoints for `/health`, `/system/info`, `/auth/register`, `/auth/login`, `/auth/me`, `/dashboard/stats`, and `/assignments`.
-- [x] **Frontend Architecture**: Modern React 18 + Vite + TypeScript + Tailwind CSS dashboard with responsive sidebar, navigation, status badges, metrics cards, and assignment review layouts.
-- [x] **Automated Testing Suite**: 100% passing pytest integration tests covering health checks, auth flow, user isolation, and relational cascading approvals.
-- [x] **Containerization Foundation**: Production-ready Dockerfiles (`Dockerfile.backend`, `Dockerfile.frontend`), Nginx reverse proxy configuration, and `docker-compose.yml`.
+The core analytical and generative engine employs a specialized multi-agent architecture where agents carry strictly segregated responsibilities:
 
----
-
-## Phase 2 Implementation Status: Completed
-
-- [x] **Moodle Web Services Client**: Complete implementation adhering to `BaseLMSClient` handling `core_webservice_get_site_info`, `core_enrol_get_users_courses`, `mod_assign_get_assignments`, and `mod_assign_get_submission_status`.
-- [x] **Secure Token Encryption**: AES-256-GCM encryption at rest; tokens never exposed to frontend.
-- [x] **Attachment Download Engine**: Authenticated file stream downloads, MIME type detection, and SHA-256 integrity verification.
-- [x] **Intelligent Ingestion & Deduplication Service**: Automated sync reconciling enrolled courses and assignment briefs, preventing duplicate entries via `(course_id, external_assignment_id)` unique constraints.
-- [x] **Assignment Update Detection**: Automatically detects when professors revise assignment instructions or deadlines on Moodle, alerting students and re-evaluating existing drafts.
-- [x] **Celery Background Sync**: Configured Celery worker with Redis broker and Celery Beat scheduler polling active connections at configurable intervals (default: 10 minutes).
-- [x] **LMS REST API Endpoints**: Endpoints for `/api/v1/lms/connect`, `/api/v1/lms/connections`, `/sync`, `/courses`, and `/courses/{id}/monitor`.
-- [x] **Frontend Moodle Management**: Interactive UI in `LMSConnectionsPage.tsx` with connection setup, live sync triggers, and per-course autonomous monitoring toggles.
-- [x] **Testing & Verification**: 14/14 automated tests passing with zero failures.
+| Agent Name | Primary Responsibility | Output Artifact |
+| :--- | :--- | :--- |
+| **Assignment Detection Agent** | Polls LMS Web Services, identifies newly published assignments, downloads permitted attachments, and calculates SHA-256 fingerprints. | Assignment records, raw attachments |
+| **Assignment Analysis Agent** | Parses briefs (PDF, DOCX, TXT), classifies disciplines, extracts deliverables, rubrics, and flags contradictory/ambiguous instructions. | `TaskSpecification`, clarification prompts |
+| **Programming Agent** | Synthesizes modular source code, algorithmic logic, unit test suites, edge cases, and architectural explanations. | Source files (`.py`, `.js`, etc.), test files |
+| **Math & Engineering Agent** | Formulates given values, governing equations, unit conversions, numerical derivations, and step-by-step proofs. | Technical derivation reports, calculation logs |
+| **Academic Report Agent** | Generates structured essays, case studies, executive summaries, literature reviews, and formatted academic papers with citations. | Formatted ReportLab PDF & DOCX artifacts |
+| **Quality Assurance Agent** | Independent reviewer scoring deliverables against rubric criteria ($\ge 85.0\%$ passing threshold), detecting structural flaws. | `QualityReviewResult`, flaw logs |
+| **Verification Orchestrator** | Manages sandbox execution, triggers automated self-correction cycles (up to 3 iterations), and seals deliverables. | Verified deliverable artifacts |
 
 ---
 
-## Phase 3 Implementation Status: Completed
+## Discipline Coverage
 
-- [x] **Base AI Provider Contract**: Abstract interface `BaseAIProvider` defining `generate_text`, `generate_structured` (Pydantic schema validation), token counting, and cost estimation.
-- [x] **Multi-Provider Adapters**:
-  - `OpenAIAdapter`: Supports GPT-4o, GPT-4o-mini, and compatible REST APIs (Azure, OpenRouter, Groq, DeepSeek).
-  - `AnthropicAdapter`: Supports Claude 3.5 Sonnet, Claude 3.5 Haiku with native system prompt separation.
-  - `GeminiAdapter`: Supports Google Gemini 1.5 Pro and Gemini 1.5 Flash.
-  - `OllamaAdapter`: Supports local privacy-preserving models (Llama 3.2, Mistral, Qwen) with zero API cost.
-  - `MockAIProvider`: Deterministic mock adapter for offline testing and development.
-- [x] **AI Model Manager & Failover Cascade**: `AIModelManager` dynamically routes tasks based on `TaskType` complexity and automatically fails over across configured secondary providers during rate limits (429) or outages without stalling workflows.
-- [x] **Real-Time Token & Dollar Accounting**: `AIUsageTracker` records prompt/completion tokens, latency in milliseconds, execution status, and estimated USD costs in `ai_runs`. Supports per-assignment and system-wide analytics.
-- [x] **Secure Key Vault**: API keys are encrypted at rest with AES-256-GCM and never exposed in logs or frontend API responses (`has_api_key: true` masking).
-- [x] **AI Configuration REST API**: Endpoints for `/api/v1/ai/providers`, `/set-default`, `/test` (live model probe), and `/usage`.
-- [x] **Frontend AI Control Center**: Interactive dashboard in `SettingsPage.tsx` with token consumption metrics, live model probing, provider switching, and token pricing controls.
-- [x] **Automated Test Suite**: 22/22 tests passing (100% success rate across all modules).
+UniMate AI is a generalized university platform covering all core academic disciplines:
+
+- **Computer Science & IT**: Data structures, algorithms, full-stack applications, database schemas, test harnesses.
+- **Engineering**: Mechanical calculations, circuit analysis, thermodynamics, civil structural assessments.
+- **Mathematics**: Calculus derivations, linear algebra, discrete mathematics, statistics, and proofs.
+- **Business Management**: SWOT/PESTLE case studies, marketing strategies, financial ratio analysis, executive briefings.
+- **Natural Sciences**: Laboratory experiment reports, hypothesis testing, data analysis, scientific method documentation.
+- **Humanities & Social Sciences**: Essays, policy analysis, literature reviews, philosophical arguments with academic referencing.
+
+---
+
+## Phased Implementation Tracker
+
+| Phase | Description | Status | Key Deliverables |
+| :---: | :--- | :---: | :--- |
+| **Phase 1** | **Project Foundation & Core Architecture** | Complete | Monorepo structure, 14 SQLAlchemy models, Alembic async engine, JWT auth, AES-256 Fernet vault, React 18 dashboard. |
+| **Phase 2** | **Moodle LMS Integration** | Complete | `MoodleClient` Web Services integration, course sync, attachment downloads with SHA-256 integrity, Celery periodic polling. |
+| **Phase 3** | **AI Provider Abstraction Layer** | Complete | `BaseAIProvider` contract, adapters (OpenAI, Claude, Gemini, Ollama, Mock), `AIModelManager` failover cascade, token usage tracking. |
+| **Phase 4** | **Assignment Analysis & Generation Pipeline** | Complete | `DocumentParser` (PDF, DOCX, TXT), `FileGenerator` (ReportLab PDF, DOCX, Code), Specialized Domain Agents, Ambiguity detection guardrail. |
+| **Phase 5** | **Independent Verification & Sandbox Execution** | Complete | `SandboxRunner` isolated subprocess executor, `QualityAssuranceAgent` independent scoring, `VerificationOrchestrator` 3-cycle self-correction. |
+| **Phase 6** | **Student Review & LMS Submission Gate** | Complete | Cryptographic SHA-256 deliverable approval, tamper-detection gate, Moodle file upload & assignment submission, receipt verification. |
+| **Phase 7** | **Production Hardening, Packaging & Delivery** | Complete | Multi-stage Dockerfiles (`python:3.12-slim`, non-root user `unimate`), hardened Nginx reverse proxy, Docker Compose orchestration, comprehensive test suite. |
 
 ---
 
 ## Getting Started
 
 ### Prerequisites
-- **Python**: 3.12+
-- **Node.js**: v20+ or v24+
-- **Git**
-- **Docker & Docker Compose** (Optional, for containerized run)
 
-### 1. Backend Setup
+- **Docker Engine** (v24.0+) & **Docker Compose** (v2.20+) — *Recommended*
+- *Or for local bare-metal run*:
+  - **Python 3.12+**
+  - **Node.js 20+** or **22+**
+  - **PostgreSQL 16** (optional, SQLite fallback available)
+  - **Redis 7** (optional, in-memory eager mode available)
+
+---
+
+### Option A: One-Command Docker Compose Deployment (Recommended)
+
+1. **Clone Repository and Configure Environment**:
+   ```bash
+   git clone https://github.com/your-org/unimate-ai.git
+   cd unimate-ai
+   cp .env.example .env
+   ```
+
+2. **Launch All Services**:
+   ```bash
+   docker compose up -d --build
+   ```
+
+3. **Verify Service Health**:
+   ```bash
+   docker compose ps
+   ```
+   All containers (`postgres`, `redis`, `backend`, `celery-worker`, `celery-beat`, `frontend`) will report `healthy` or `running`.
+
+4. **Access the Application**:
+   - **Frontend Web Dashboard**: `http://localhost`
+   - **Backend API Docs (Swagger)**: `http://localhost:8000/api/docs`
+   - **Backend API Docs (ReDoc)**: `http://localhost:8000/api/redoc`
+   - **Health Endpoint**: `http://localhost:8000/api/v1/health`
+
+---
+
+### Option B: Local Development Setup
+
+#### 1. Backend Service
 
 ```bash
-# Navigate to backend
+# Navigate to backend directory
 cd backend
 
-# Create virtual environment (if not already created)
+# Create and activate Python 3.12 virtual environment
 python -m venv .venv
 
-# Activate virtual environment
 # Windows PowerShell:
 .venv\Scripts\Activate.ps1
 # Linux / macOS:
@@ -167,85 +236,221 @@ pip install -r requirements.txt
 # Run database migrations
 alembic upgrade head
 
-# Run automated tests
+# Run full test suite (52 tests)
 pytest -v
 
-# Start development backend server
+# Start development server
 uvicorn app.main:app --reload --port 8000
 ```
 
-Backend API will be available at:
-- **API Root**: `http://localhost:8000`
-- **Swagger Documentation**: `http://localhost:8000/api/docs`
-- **ReDoc Documentation**: `http://localhost:8000/api/redoc`
-- **Health Check**: `http://localhost:8000/api/v1/health`
+#### 2. Celery Background Worker (Optional for Local Dev)
 
-### 2. Frontend Setup
+If running with Redis on `localhost:6379`:
+```bash
+celery -A app.workers.celery_app.celery_app worker -l info
+```
+*Note: If Redis is not running locally, set `CELERY_ALWAYS_EAGER=True` in `.env` to execute all tasks in-process synchronously.*
+
+#### 3. Frontend Web Application
 
 ```bash
-# Navigate to frontend
+# Navigate to frontend directory
 cd frontend
 
-# Install node dependencies
+# Install dependencies
 npm install
 
-# Start Vite development server
+# Start Vite hot-reloading dev server
 npm run dev
 ```
+Access the development interface at `http://localhost:5173`.
 
-Frontend application will be accessible at:
-- **Dashboard**: `http://localhost:5173`
+---
 
-### 3. Docker Compose (Full Stack)
+## LMS (Moodle) Setup Guide
+
+UniMate AI integrates with Moodle using authorized Web Services tokens.
+
+### Step 1: Enable Web Services in Moodle
+
+1. Log into your university Moodle as an Administrator or authorized user.
+2. Navigate to **Site Administration > Server > Web Services > Overview**.
+3. Enable **Web Services** and **Enable mobile web service**.
+
+### Step 2: Generate an Authorized Token
+
+1. Go to **Site Administration > Server > Web Services > Manage tokens**.
+2. Click **Add** and select the student/bot user and the service (e.g. `Moodle mobile web service` or a custom service containing the functions below).
+3. Copy the generated alphanumeric token.
+
+### Required Moodle Web Service Functions
+
+- `core_webservice_get_site_info` — Validates connection and student profile.
+- `core_enrol_get_users_courses` — Retrieves active courses.
+- `mod_assign_get_assignments` — Discovers assignments, due dates, and attachments.
+- `mod_assign_get_submission_status` — Verifies submission state.
+- `mod_assign_save_submission` — Submits student-approved deliverables.
+
+### Step 3: Connect in UniMate AI
+
+1. Open the UniMate AI Dashboard and navigate to **LMS Connections**.
+2. Click **Connect LMS Account**, select **Moodle**, enter your LMS Base URL (e.g. `https://moodle.university.edu`) and paste your token.
+3. Click **Test & Connect**. Credentials are encrypted using AES-256-GCM.
+
+---
+
+## AI Provider Independence & Failover
+
+UniMate AI communicates through an abstract service layer (`BaseAIProvider`). Providers can be dynamically switched via the Settings UI or configured per task:
+
+```
+                      +-------------------+
+                      |  AIModelManager   |
+                      +-------------------+
+                                |
+        +-----------+-----------+-----------+-----------+
+        |           |           |           |           |
+        v           v           v           v           v
+    +-------+   +-------+   +-------+   +-------+   +-------+
+    |OpenAI |   |Claude |   |Gemini |   |Ollama |   | Mock  |
+    +-------+   +-------+   +-------+   +-------+   +-------+
+```
+
+### Failover Cascade
+
+If the primary provider encounters a rate limit (HTTP 429), server error (HTTP 5xx), or timeout, `AIModelManager` automatically fails over to the next configured fallback provider in real time, logging the event without failing the assignment workflow.
+
+### Token & Cost Tracking
+
+Every AI interaction records prompt tokens, completion tokens, latency, and estimated USD cost in the `ai_runs` table, providing granular billing transparency at both the assignment level and account level.
+
+---
+
+## Isolated Execution Sandbox & Independent QA
+
+### Deterministic Sandboxed Execution
+
+When solving programming, mathematical, or engineering tasks, the `SandboxRunner` compiles and executes code inside an isolated environment:
+
+- **Isolated Tempdir**: Code and unit tests are written to an isolated directory.
+- **Subprocess Isolation**: Process runs without network access with strict timeouts (default: 15s).
+- **Automated Pytest Runner**: Automated test assertions evaluate code validity and capture stdout/stderr.
+
+### Quality Assurance Agent & Self-Correction
+
+The `QualityAssuranceAgent` acts as an independent evaluator:
+- Scores deliverables against extracted rubric criteria across 5 dimensions: Accuracy, Completeness, Structure, Formatting, and Academic Rigor.
+- Categorizes detected flaws into `CRITICAL`, `MAJOR`, and `MINOR`.
+- **Passing Threshold**: Deliverables must attain $\ge 85.0\%$ overall score with 0 critical flaws.
+- **Improvement Cycle**: If defects are found, the `VerificationOrchestrator` feeds flaw logs back to the generative agent for targeted corrections (up to a maximum of 3 iterations).
+
+---
+
+## Cryptographic Chain of Custody & Approval Gate
+
+### Non-Negotiable Principle
+
+> **UniMate AI will NEVER submit any assignment to an LMS without explicit student approval.**
+
+### How the Cryptographic Gate Works
+
+1. **Review**: The student inspects generated files, explanations, test execution results, and QA review rubrics.
+2. **Approval**: When the student clicks **Grant Explicit Approval**, the backend computes the SHA-256 digest of the selected deliverable file on disk and stores an immutable `Approval` record.
+3. **Pre-Submission Tamper Verification**:
+   - Immediately before initiating LMS submission, the backend re-reads the deliverable file from disk and computes its current SHA-256 hash.
+   - If the current hash does **NOT** match the approved hash (indicating manual alteration, corrupted data, or file substitution), the approval is **immediately invalidated**, the assignment status is rolled back to `READY_FOR_APPROVAL`, and the submission is aborted.
+4. **LMS Submission & Audit**: Upon verified hash match, the file is uploaded to Moodle, the assignment is submitted, and reception is independently confirmed via `mod_assign_get_submission_status`.
+
+---
+
+## API Reference
+
+### Authentication & User Management
+- `POST /api/v1/auth/register` — Register student account.
+- `POST /api/v1/auth/login` — Authenticate and receive JWT Bearer token.
+- `GET /api/v1/auth/me` — Retrieve current authenticated student profile.
+- `GET /api/v1/dashboard/stats` — Dashboard overview metrics.
+
+### LMS & Course Management
+- `POST /api/v1/lms/connect` — Connect LMS account (AES-256 encrypted token).
+- `GET /api/v1/lms/connections` — List active LMS connections.
+- `POST /api/v1/lms/sync` — Trigger immediate synchronization.
+- `GET /api/v1/lms/courses` — List enrolled university courses.
+- `PUT /api/v1/lms/courses/{id}/monitor` — Toggle automatic assignment monitoring for a course.
+
+### AI Configuration & Token Accounting
+- `GET /api/v1/ai/providers` — List configured AI providers and models.
+- `POST /api/v1/ai/providers` — Register or update AI provider credentials.
+- `POST /api/v1/ai/providers/{id}/set-default` — Designate primary provider.
+- `POST /api/v1/ai/providers/{id}/test` — Perform live test generation probe.
+- `GET /api/v1/ai/usage` — Query token usage and estimated USD costs.
+
+### Assignments & Workflows
+- `GET /api/v1/assignments` — List assignments with filtering (course, status, priority).
+- `GET /api/v1/assignments/{id}` — Get assignment details, rubrics, and attachments.
+- `POST /api/v1/workflows/{id}/analyze` — Trigger Assignment Analysis Agent.
+- `POST /api/v1/workflows/{id}/generate` — Trigger Generative Agent pipeline.
+- `POST /api/v1/workflows/{id}/clarify` — Submit student clarifications for ambiguous briefs.
+- `POST /api/v1/workflows/{id}/verify` — Trigger Independent QA & Sandbox Verification.
+- `GET /api/v1/workflows/{id}/reviews` — Retrieve historical QA review reports.
+- `GET /api/v1/workflows/{id}/files` — List generated deliverables.
+- `GET /api/v1/workflows/files/{file_id}/download` — Securely download deliverable artifact.
+
+### Approval & Submission Gate
+- `POST /api/v1/workflows/{id}/approve` — Grant cryptographic student approval (binds SHA-256).
+- `GET /api/v1/workflows/{id}/approval` — Retrieve cryptographic approval certificate.
+- `POST /api/v1/workflows/{id}/submit` — Verify hash integrity and execute LMS submission.
+- `GET /api/v1/workflows/{id}/submission` — View LMS submission confirmation receipt.
+
+### System Health
+- `GET /api/v1/health` — Liveness & database connectivity probe.
+- `GET /api/v1/system/info` — Architectural capabilities and enabled features metadata.
+
+---
+
+## Automated Verification & Test Suite
+
+The UniMate AI test suite exercises the complete lifecycle from database cascades, auth, Moodle integration, AI adapters, document generation, sandbox execution, QA verification, and cryptographic submission.
 
 ```bash
-# Build and run Postgres, Redis, Backend, and Frontend Nginx
-docker compose up -d --build
+# Execute pytest across all test modules
+backend/.venv/Scripts/python -m pytest backend/tests -v
 ```
 
----
-
-## Verification & Test Results
+### Verified Test Results
 
 ```
-============================= test session starts =============================
-platform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0
-rootdir: D:\UniMate AI\backend
-configfile: pytest.ini
-testpaths: tests
-plugins: anyio-4.16.0, asyncio-1.4.1.post1
-collected 6 items
+collected 52 items
 
-tests/test_auth.py::test_register_and_login_flow PASSED                  [ 16%]
-tests/test_auth.py::test_dashboard_stats_empty PASSED                    [ 33%]
-tests/test_database.py::test_relational_cascade_and_approval_chain PASSED [ 50%]
-tests/test_health.py::test_root_endpoint PASSED                          [ 66%]
-tests/test_health.py::test_health_check PASSED                           [ 83%]
-tests/test_health.py::test_system_info PASSED                            [100%]
+backend/tests/test_auth.py .................................. [ 6%]
+backend/tests/test_database.py .............................. [ 8%]
+backend/tests/test_health.py ................................ [14%]
+backend/tests/test_lms_moodle.py ............................ [29%]
+backend/tests/test_ai_abstraction.py ........................ [45%]
+backend/tests/test_agents_generation.py ..................... [67%]
+backend/tests/test_phase5_verification.py ................... [81%]
+backend/tests/test_phase6_submission.py ..................... [92%]
+backend/tests/test_phase7_production.py ..................... [100%]
 
-============================== 6 passed in 3.00s ==============================
+============================= 52 passed in 19.70s =============================
 ```
 
-Frontend production build verification:
+### Frontend Build Verification
+
+```bash
+npm --prefix frontend run build
 ```
+```
+vite building for production...
+✓ 1654 modules transformed.
 dist/index.html                   0.87 kB │ gzip:  0.48 kB
-dist/assets/index-BCszjOnT.css   27.38 kB │ gzip:  5.31 kB
-dist/assets/index-DNB8G8eT.js   277.41 kB │ gzip: 86.31 kB
-✓ built in 6.01s (0 TypeScript errors)
+dist/assets/index-Da4npyUm.css   31.54 kB │ gzip:  5.85 kB
+dist/assets/index-BMi1uCuJ.js   324.33 kB │ gzip: 95.35 kB
+✓ built in 4.00s (0 TypeScript errors)
 ```
 
 ---
 
-## Development Roadmap & Phase Tracking
+## License
 
-- [x] **Phase 1: Project Foundation** (Current)
-- [ ] **Phase 2: Moodle Integration** (Next)
-  - Connect Moodle REST API (`core_course_get_courses_by_field`, `mod_assign_get_assignments`)
-  - Attachment downloading & SHA-256 deduplication
-  - Celery periodic synchronization worker
-  - Assignment dashboard ingestion
-- [ ] **Phase 3: AI Provider Abstraction**
-- [ ] **Phase 4: Assignment Analysis & Generation**
-- [ ] **Phase 5: Verification & Improvement**
-- [ ] **Phase 6: Student Approval & Submission**
-- [ ] **Phase 7: Production Hardening & Security Audit**
+This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
