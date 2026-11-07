@@ -63,6 +63,8 @@ storage/uploads/*
 !storage/uploads/.gitkeep
 storage/generated/*
 !storage/generated/.gitkeep
+storage/test_tmp/
+storage/test_tmp/*
 backend/storage/
 backend/storage/*
 

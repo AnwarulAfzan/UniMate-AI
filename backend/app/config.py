@@ -43,7 +43,11 @@ class Settings(BaseSettings):
     GENERATED_DIR: str = "storage/generated"
     
     # Background Processing
-    REDIS_URL: str = "redis://localhost:6339/0"
+    REDIS_URL: str = "redis://localhost:6379/0"
+    CELERY_ALWAYS_EAGER: bool = Field(
+        default=False,
+        description="When True, Celery tasks execute in-process synchronously without requiring Redis."
+    )
     
     model_config = SettingsConfigDict(
         env_file=".env",

@@ -11,6 +11,8 @@ celery_app = Celery(
 
 # Celery Configuration
 celery_app.conf.update(
+    task_always_eager=settings.CELERY_ALWAYS_EAGER,
+    task_eager_propagates=True,
     task_serializer="json",
     accept_content=["json"],
     result_serializer="json",
