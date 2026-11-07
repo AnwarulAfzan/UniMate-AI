@@ -1,6 +1,9 @@
 #!/bin/sh
 set -e
 
+# Ensure storage directories exist
+mkdir -p /app/storage/uploads /app/storage/generated 2>/dev/null || true
+
 # If running backend or uvicorn, run database migrations first
 if [ "$1" = "backend" ] || [ "$1" = "uvicorn" ]; then
     echo "==> Running database migrations via Alembic..."
