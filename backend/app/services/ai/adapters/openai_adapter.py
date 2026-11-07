@@ -68,7 +68,19 @@ class OpenAIAdapter(BaseAIProvider):
         start_time = time.perf_counter()
         async with self._get_client(opts.timeout_seconds) as client:
             resp = await client.post(url, json=payload)
-            resp.raise_for_status()
+            if resp.is_error:
+                error_msg = f"HTTP {resp.status_code}"
+                try:
+                    err_json = resp.json()
+                    if isinstance(err_json, dict) and "error" in err_json:
+                        err_obj = err_json["error"]
+                        if isinstance(err_obj, dict) and "message" in err_obj:
+                            error_msg = f"OpenAI {resp.status_code}: {err_obj['message']}"
+                        elif isinstance(err_obj, str):
+                            error_msg = f"OpenAI {resp.status_code}: {err_obj}"
+                except Exception:
+                    error_msg = f"OpenAI {resp.status_code}: {resp.text}"
+                raise ValueError(error_msg)
             data = resp.json()
 
         latency_ms = int((time.perf_counter() - start_time) * 1000)
@@ -119,7 +131,19 @@ class OpenAIAdapter(BaseAIProvider):
 
         async with self._get_client(opts.timeout_seconds) as client:
             resp = await client.post(url, json=payload)
-            resp.raise_for_status()
+            if resp.is_error:
+                error_msg = f"HTTP {resp.status_code}"
+                try:
+                    err_json = resp.json()
+                    if isinstance(err_json, dict) and "error" in err_json:
+                        err_obj = err_json["error"]
+                        if isinstance(err_obj, dict) and "message" in err_obj:
+                            error_msg = f"OpenAI {resp.status_code}: {err_obj['message']}"
+                        elif isinstance(err_obj, str):
+                            error_msg = f"OpenAI {resp.status_code}: {err_obj}"
+                except Exception:
+                    error_msg = f"OpenAI {resp.status_code}: {resp.text}"
+                raise ValueError(error_msg)
             data = resp.json()
 
         content = data["choices"][0]["message"]["content"]

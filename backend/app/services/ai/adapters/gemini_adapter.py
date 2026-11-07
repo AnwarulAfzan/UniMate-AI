@@ -73,7 +73,17 @@ class GeminiAdapter(BaseAIProvider):
         start_time = time.perf_counter()
         async with self._get_client(opts.timeout_seconds) as client:
             resp = await client.post(url, params=params, json=payload)
-            resp.raise_for_status()
+            if resp.is_error:
+                error_msg = f"HTTP {resp.status_code}"
+                try:
+                    err_json = resp.json()
+                    if isinstance(err_json, dict) and "error" in err_json:
+                        err_obj = err_json["error"]
+                        if isinstance(err_obj, dict) and "message" in err_obj:
+                            error_msg = f"Gemini {resp.status_code}: {err_obj['message']}"
+                except Exception:
+                    error_msg = f"Gemini {resp.status_code}: {resp.text}"
+                raise ValueError(error_msg)
             data = resp.json()
 
         latency_ms = int((time.perf_counter() - start_time) * 1000)
