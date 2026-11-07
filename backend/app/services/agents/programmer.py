@@ -86,7 +86,7 @@ class ProgrammingAgent(BaseAgent):
             agent_name=self.agent_name,
             messages=messages,
             response_schema=ProgrammingSolution,
-            options=AIGenerationOptions(temperature=0.2, max_tokens=4000),
+            options=AIGenerationOptions(temperature=0.2, max_tokens=8192),
             job_id=job_id,
         )
 

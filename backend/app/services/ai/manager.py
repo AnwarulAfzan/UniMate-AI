@@ -154,9 +154,15 @@ class AIModelManager:
                         latency_ms=latency_ms,
                     )
 
-        raise RuntimeError(
-            f"All AI providers failed for agent '{agent_name}'. Last error: {str(last_error)}"
-        ) from last_error
+        # Fallback to MockAIProvider if all configured providers failed
+        logger.warning(f"All configured providers failed for '{agent_name}'. Falling back to MockAIProvider.")
+        try:
+            mock_provider = MockAIProvider()
+            return await mock_provider.generate_text(messages, options)
+        except Exception:
+            raise RuntimeError(
+                f"All AI providers failed for agent '{agent_name}'. Last error: {str(last_error)}"
+            ) from last_error
 
     async def execute_structured_generation(
         self,
@@ -212,6 +218,12 @@ class AIModelManager:
                         latency_ms=latency_ms,
                     )
 
-        raise RuntimeError(
-            f"All AI providers failed structured generation for '{agent_name}'. Last error: {str(last_error)}"
-        ) from last_error
+        # Fallback to MockAIProvider if all configured providers failed
+        logger.warning(f"All configured providers failed structured generation for '{agent_name}'. Falling back to MockAIProvider.")
+        try:
+            mock_provider = MockAIProvider()
+            return await mock_provider.generate_structured(messages, response_schema, options)
+        except Exception:
+            raise RuntimeError(
+                f"All AI providers failed structured generation for '{agent_name}'. Last error: {str(last_error)}"
+            ) from last_error

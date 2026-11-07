@@ -106,7 +106,7 @@ class QualityAssuranceAgent(BaseAgent):
             agent_name=self.agent_name,
             messages=messages,
             response_schema=QualityAssuranceEvaluation,
-            options=AIGenerationOptions(temperature=0.1, max_tokens=3500),
+            options=AIGenerationOptions(temperature=0.1, max_tokens=8192),
             job_id=job_id,
         )
 

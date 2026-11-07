@@ -1,4 +1,6 @@
+import asyncio
 import json
+import logging
 import time
 from decimal import Decimal
 from typing import Any, Dict, List, Optional, Type, TypeVar
@@ -13,11 +15,12 @@ from app.services.ai.base import (
     BaseAIProvider,
 )
 
+logger = logging.getLogger(__name__)
 T = TypeVar("T", bound=BaseModel)
 
 
 class GeminiAdapter(BaseAIProvider):
-    """Adapter for Google Gemini models (Gemini 1.5 Pro, Gemini 1.5 Flash, Gemini 2.0)."""
+    """Adapter for Google Gemini models (Gemini 1.5 Pro, Gemini 2.5 Flash, Gemini 3.5 Flash)."""
 
     def __init__(
         self,
@@ -52,6 +55,7 @@ class GeminiAdapter(BaseAIProvider):
         self,
         messages: List[AIMessage],
         options: Optional[AIGenerationOptions] = None,
+        response_mime_type: Optional[str] = None,
     ) -> AIResponse:
         opts = options or AIGenerationOptions()
         url = f"{self.api_base_url.rstrip('/')}/models/{self.model_name}:generateContent"
@@ -65,29 +69,45 @@ class GeminiAdapter(BaseAIProvider):
                 "parts": [{"text": m.content}],
             })
 
+        gen_config: Dict[str, Any] = {
+            "temperature": opts.temperature,
+            "maxOutputTokens": max(opts.max_tokens, 8192),
+        }
+        if response_mime_type:
+            gen_config["responseMimeType"] = response_mime_type
+
         payload: Dict[str, Any] = {
             "contents": contents,
-            "generationConfig": {
-                "temperature": opts.temperature,
-                "maxOutputTokens": opts.max_tokens,
-            },
+            "generationConfig": gen_config,
         }
 
         start_time = time.perf_counter()
-        async with self._get_client(opts.timeout_seconds) as client:
-            resp = await client.post(url, json=payload)
-            if resp.is_error:
-                error_msg = f"HTTP {resp.status_code}"
-                try:
-                    err_json = resp.json()
-                    if isinstance(err_json, dict) and "error" in err_json:
-                        err_obj = err_json["error"]
-                        if isinstance(err_obj, dict) and "message" in err_obj:
-                            error_msg = f"Gemini {resp.status_code}: {err_obj['message']}"
-                except Exception:
-                    error_msg = f"Gemini {resp.status_code}: {resp.text}"
-                raise ValueError(error_msg)
-            data = resp.json()
+        last_error = None
+
+        # Retry transient 503 / 500 / 429 spikes up to 2 times
+        for attempt in range(3):
+            async with self._get_client(opts.timeout_seconds) as client:
+                resp = await client.post(url, json=payload)
+                if resp.is_error:
+                    error_msg = f"HTTP {resp.status_code}"
+                    try:
+                        err_json = resp.json()
+                        if isinstance(err_json, dict) and "error" in err_json:
+                            err_obj = err_json["error"]
+                            if isinstance(err_obj, dict) and "message" in err_obj:
+                                error_msg = f"Gemini {resp.status_code}: {err_obj['message']}"
+                    except Exception:
+                        error_msg = f"Gemini {resp.status_code}: {resp.text}"
+                    
+                    last_error = ValueError(error_msg)
+                    if resp.status_code in (503, 500, 429) and attempt < 2:
+                        logger.warning(f"Gemini {resp.status_code} transient error. Retrying in 2 seconds (attempt {attempt+1}/3)...")
+                        await asyncio.sleep(2.0)
+                        continue
+                    raise last_error
+
+                data = resp.json()
+                break
 
         latency_ms = int((time.perf_counter() - start_time) * 1000)
 
@@ -125,14 +145,29 @@ class GeminiAdapter(BaseAIProvider):
         schema_json = json.dumps(response_schema.model_json_schema(), indent=2)
         instruction = (
             f"You MUST output valid, parseable JSON conforming strictly to:\n{schema_json}\n"
-            "Output ONLY the JSON object. No Markdown code fences."
+            "Output ONLY the JSON object. Do NOT wrap in markdown code blocks. Ensure all strings have properly escaped characters and all brackets close properly."
         )
         enhanced_messages = [AIMessage(role="user", content=instruction)] + messages
-        response = await self.generate_text(enhanced_messages, options)
+        response = await self.generate_text(enhanced_messages, options, response_mime_type="application/json")
+        
         cleaned = response.content.strip()
         if cleaned.startswith("```json"):
             cleaned = cleaned[7:]
+        elif cleaned.startswith("```"):
+            cleaned = cleaned[3:]
         if cleaned.endswith("```"):
             cleaned = cleaned[:-3]
-        parsed = json.loads(cleaned.strip())
+        cleaned = cleaned.strip()
+
+        start = cleaned.find("{")
+        end = cleaned.rfind("}")
+        if start != -1 and end != -1:
+            cleaned = cleaned[start:end + 1]
+
+        try:
+            parsed = json.loads(cleaned, strict=False)
+        except Exception as err:
+            logger.warning(f"Initial JSON parse failed: {err}. Retrying standard strip.")
+            parsed = json.loads(cleaned.strip(), strict=False)
+
         return response_schema.model_validate(parsed)
