@@ -128,7 +128,10 @@ class MockAIProvider(BaseAIProvider):
             raise RuntimeError(f"Mock AI Provider [{self.model_name}] simulated an outage.")
 
         if self.canned_structured:
-            return response_schema.model_validate(self.canned_structured)
+            try:
+                return response_schema.model_validate(self.canned_structured)
+            except Exception:
+                pass  # Schema mismatch with canned data, fall back to schema-aware mock generator
 
         # Build mock fields recursively based on model schema fields
         mock_data: Dict[str, Any] = {}

@@ -29,6 +29,52 @@ export interface WorkflowActionResponse {
   }>;
 }
 
+export interface ReviewResultItem {
+  id: string;
+  generated_file_id: string;
+  iteration: number;
+  is_passed: boolean;
+  quality_score: number;
+  rubric_evaluation: Array<{
+    criterion_name: string;
+    max_points: number;
+    awarded_points: number;
+    evaluation_notes: string;
+  }>;
+  code_test_results?: {
+    success: boolean;
+    exit_code: number;
+    stdout: string;
+    stderr: string;
+    execution_time_ms: number;
+    tests_run: number;
+    tests_passed: number;
+    tests_failed: number;
+    errors_detected: string[];
+  };
+  detected_flaws?: Array<{
+    severity: string;
+    category: string;
+    description: string;
+    suggested_fix: string;
+  }>;
+  reviewer_agent_comments?: string;
+  created_at: string;
+}
+
+export interface VerificationActionResponse {
+  assignment_id: string;
+  status: string;
+  is_passed: boolean;
+  quality_score: number;
+  iterations_used: number;
+  max_iterations: number;
+  review_id?: string;
+  message?: string;
+  sandbox_results?: Record<string, any>;
+  evaluation?: Record<string, any>;
+}
+
 export const workflowService = {
   analyzeAssignment: async (assignmentId: string): Promise<WorkflowActionResponse> => {
     const response = await api.post<WorkflowActionResponse>(`/workflows/${assignmentId}/analyze`);
@@ -47,6 +93,16 @@ export const workflowService = {
 
   generateAssignment: async (assignmentId: string): Promise<WorkflowActionResponse> => {
     const response = await api.post<WorkflowActionResponse>(`/workflows/${assignmentId}/generate`);
+    return response.data;
+  },
+
+  verifyAssignment: async (assignmentId: string): Promise<VerificationActionResponse> => {
+    const response = await api.post<VerificationActionResponse>(`/workflows/${assignmentId}/verify`);
+    return response.data;
+  },
+
+  getAssignmentReviews: async (assignmentId: string): Promise<ReviewResultItem[]> => {
+    const response = await api.get<ReviewResultItem[]>(`/workflows/${assignmentId}/reviews`);
     return response.data;
   },
 

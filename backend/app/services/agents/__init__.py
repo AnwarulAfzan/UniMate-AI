@@ -3,6 +3,13 @@ from app.services.agents.analyzer import AssignmentAnalysisAgent, TaskSpecificat
 from app.services.agents.programmer import ProgrammingAgent, ProgrammingSolution
 from app.services.agents.math_eng import MathEngineeringAgent, MathEngineeringSolution, CalculationStep
 from app.services.agents.reporter import AcademicReportAgent, AcademicReportSolution, ReportSection
+from app.services.agents.qa_reviewer import (
+    QualityAssuranceAgent,
+    QualityAssuranceEvaluation,
+    RubricItemScore,
+    DetectedFlaw,
+)
+from app.services.agents.verifier import VerificationOrchestrator
 
 __all__ = [
     "BaseAgent",
@@ -17,4 +24,9 @@ __all__ = [
     "AcademicReportAgent",
     "AcademicReportSolution",
     "ReportSection",
+    "QualityAssuranceAgent",
+    "QualityAssuranceEvaluation",
+    "RubricItemScore",
+    "DetectedFlaw",
+    "VerificationOrchestrator",
 ]

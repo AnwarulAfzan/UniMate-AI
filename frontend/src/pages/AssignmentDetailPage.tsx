@@ -1,7 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { assignmentService } from '../services/assignmentService';
-import { workflowService, GeneratedFileItem } from '../services/workflowService';
+import {
+  workflowService,
+  GeneratedFileItem,
+  ReviewResultItem,
+} from '../services/workflowService';
 import { AssignmentDetail, AssignmentFile } from '../types';
 import { StatusBadge } from '../components/common/StatusBadge';
 import {
@@ -20,16 +24,19 @@ import {
   BookOpen,
   Send,
   HelpCircle,
-  Check,
   FileCode,
   FileSpreadsheet,
   Package,
+  Terminal,
+  Clock,
+  Award,
 } from 'lucide-react';
 
 export const AssignmentDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const [assignment, setAssignment] = useState<AssignmentDetail | null>(null);
   const [generatedFiles, setGeneratedFiles] = useState<GeneratedFileItem[]>([]);
+  const [reviews, setReviews] = useState<ReviewResultItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [clarificationText, setClarificationText] = useState('');
@@ -44,6 +51,8 @@ export const AssignmentDetailPage: React.FC = () => {
       setAssignment(data);
       const files = await workflowService.getGeneratedFiles(id);
       setGeneratedFiles(files);
+      const reviewData = await workflowService.getAssignmentReviews(id);
+      setReviews(reviewData);
     } catch (err: any) {
       console.error('Failed to load assignment detail:', err);
     } finally {
@@ -120,13 +129,41 @@ export const AssignmentDetailPage: React.FC = () => {
       } else {
         setBannerMessage({
           type: 'success',
-          text: `Autonomous solution generated successfully! Created ${res.files_count || 'deliverable'} files.`,
+          text: `Autonomous solution generated successfully! Created ${res.files_count || 'deliverable'} files. Ready for QA verification.`,
         });
       }
     } catch (err: any) {
       setBannerMessage({
         type: 'error',
         text: err.response?.data?.detail || 'Autonomous generation pipeline encountered an error.',
+      });
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const handleVerify = async () => {
+    if (!id) return;
+    setActionLoading('verify');
+    setBannerMessage(null);
+    try {
+      const res = await workflowService.verifyAssignment(id);
+      await fetchAssignmentData();
+      if (res.is_passed) {
+        setBannerMessage({
+          type: 'success',
+          text: `QA Verification Passed! Score: ${res.quality_score.toFixed(1)}%. Ready for student sign-off.`,
+        });
+      } else {
+        setBannerMessage({
+          type: 'error',
+          text: `QA Verification Score: ${res.quality_score.toFixed(1)}%. Flaws detected during verification cycles.`,
+        });
+      }
+    } catch (err: any) {
+      setBannerMessage({
+        type: 'error',
+        text: err.response?.data?.detail || 'Verification pipeline encountered an error.',
       });
     } finally {
       setActionLoading(null);
@@ -153,6 +190,7 @@ export const AssignmentDetailPage: React.FC = () => {
   }
 
   const taskSpec = assignment.task_specification;
+  const latestReview = reviews.length > 0 ? reviews[0] : null;
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
@@ -212,7 +250,7 @@ export const AssignmentDetailPage: React.FC = () => {
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
             <StatusBadge status={assignment.status} />
 
-            <div className="flex items-center space-x-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={handleAnalyze}
@@ -231,14 +269,28 @@ export const AssignmentDetailPage: React.FC = () => {
                 type="button"
                 onClick={handleGenerate}
                 disabled={actionLoading !== null || assignment.status === 'NEEDS_STUDENT_INPUT'}
-                className="px-3.5 py-1.5 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-semibold transition flex items-center space-x-1.5 shadow-sm disabled:opacity-50"
+                className="px-3 py-1.5 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-semibold transition flex items-center space-x-1.5 shadow-sm disabled:opacity-50"
               >
                 {actionLoading === 'generate' ? (
                   <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                 ) : (
                   <Sparkles className="w-3.5 h-3.5 text-brand-200" />
                 )}
-                <span>Generate Solution Draft</span>
+                <span>Generate Draft</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleVerify}
+                disabled={actionLoading !== null || generatedFiles.length === 0}
+                className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold transition flex items-center space-x-1.5 shadow-sm disabled:opacity-50"
+              >
+                {actionLoading === 'verify' ? (
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-200" />
+                )}
+                <span>Run QA Verification</span>
               </button>
             </div>
           </div>
@@ -371,6 +423,152 @@ export const AssignmentDetailPage: React.FC = () => {
         </div>
       )}
 
+      {/* Independent QA Verification Report Card (Phase 5) */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+          <div className="flex items-center space-x-2">
+            <ShieldCheck className="w-5 h-5 text-emerald-600" />
+            <h2 className="text-base font-semibold text-slate-900">
+              Independent Quality Assurance (QA) Verification
+            </h2>
+          </div>
+          {latestReview && (
+            <div className="flex items-center space-x-2">
+              <span className="text-xs font-medium text-slate-500">
+                Cycle {latestReview.iteration} of 3
+              </span>
+              <span
+                className={`text-xs font-bold px-3 py-1 rounded-full border ${
+                  latestReview.is_passed
+                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                    : 'bg-amber-50 text-amber-800 border-amber-200'
+                }`}
+              >
+                Score: {latestReview.quality_score.toFixed(1)}% ({latestReview.is_passed ? 'PASSED' : 'REVISIONS NEEDED'})
+              </span>
+            </div>
+          )}
+        </div>
+
+        {!latestReview ? (
+          <div className="text-center py-8 text-xs text-slate-500 space-y-2">
+            <ShieldCheck className="w-8 h-8 text-slate-300 mx-auto" />
+            <p>
+              No independent QA verification has been run yet. Once solution drafts are generated, click <strong>Run QA Verification</strong> above to evaluate rubric compliance and sandbox execution.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {/* Reviewer Agent Comments */}
+            {latestReview.reviewer_agent_comments && (
+              <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-700 leading-relaxed">
+                <span className="font-bold text-slate-900 block mb-1">Reviewer Evaluation Summary:</span>
+                {latestReview.reviewer_agent_comments}
+              </div>
+            )}
+
+            {/* Deterministic Sandbox Runner Output */}
+            {latestReview.code_test_results && (
+              <div className="p-4 bg-slate-900 text-slate-100 rounded-xl space-y-2 text-xs font-mono">
+                <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                  <div className="flex items-center space-x-2">
+                    <Terminal className="w-4 h-4 text-emerald-400" />
+                    <span className="font-semibold text-slate-200">Sandbox Test Execution Runner</span>
+                  </div>
+                  <div className="flex items-center space-x-3 text-[11px]">
+                    <span className="flex items-center text-slate-400">
+                      <Clock className="w-3 h-3 mr-1" />
+                      {latestReview.code_test_results.execution_time_ms} ms
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded font-bold ${
+                        latestReview.code_test_results.success
+                          ? 'bg-emerald-900/60 text-emerald-400'
+                          : 'bg-rose-900/60 text-rose-400'
+                      }`}
+                    >
+                      Exit Code {latestReview.code_test_results.exit_code}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 pt-1 text-[11px]">
+                  <div>Tests Run: <span className="font-bold text-white">{latestReview.code_test_results.tests_run}</span></div>
+                  <div>Passed: <span className="font-bold text-emerald-400">{latestReview.code_test_results.tests_passed}</span></div>
+                  <div>Failed: <span className="font-bold text-rose-400">{latestReview.code_test_results.tests_failed}</span></div>
+                </div>
+
+                {latestReview.code_test_results.errors_detected?.length > 0 && (
+                  <div className="mt-2 p-2 bg-rose-950/60 border border-rose-800 rounded text-[11px] text-rose-300">
+                    <span className="font-bold block mb-1">Detected Runtime Errors:</span>
+                    {latestReview.code_test_results.errors_detected.map((err, i) => (
+                      <div key={i} className="truncate">• {err}</div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Rubric Evaluation Breakdown */}
+            {latestReview.rubric_evaluation?.length > 0 && (
+              <div className="space-y-2">
+                <h4 className="text-xs font-semibold text-slate-600 uppercase tracking-wider flex items-center">
+                  <Award className="w-3.5 h-3.5 mr-1 text-slate-400" />
+                  Rubric Compliance Evaluation
+                </h4>
+                <div className="space-y-2">
+                  {latestReview.rubric_evaluation.map((crit, idx) => (
+                    <div key={idx} className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-1">
+                      <div className="flex items-center justify-between font-semibold text-slate-800">
+                        <span>{crit.criterion_name}</span>
+                        <span className="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded text-[11px] border border-emerald-100 font-mono">
+                          {crit.awarded_points} / {crit.max_points} pts
+                        </span>
+                      </div>
+                      <p className="text-slate-500 text-[11px] leading-relaxed">{crit.evaluation_notes}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Detected Flaws / Gaps */}
+            {latestReview.detected_flaws && latestReview.detected_flaws.length > 0 && (
+              <div className="space-y-2 pt-2 border-t border-slate-100">
+                <h4 className="text-xs font-semibold text-slate-600 uppercase tracking-wider flex items-center">
+                  <AlertCircle className="w-3.5 h-3.5 mr-1 text-amber-500" />
+                  Detected Flaws & Corrective Actions
+                </h4>
+                <div className="space-y-2">
+                  {latestReview.detected_flaws.map((flaw, idx) => (
+                    <div
+                      key={idx}
+                      className={`p-3 rounded-xl border text-xs space-y-1 ${
+                        flaw.severity === 'critical'
+                          ? 'bg-rose-50 border-rose-200 text-rose-900'
+                          : flaw.severity === 'warning'
+                          ? 'bg-amber-50 border-amber-200 text-amber-900'
+                          : 'bg-slate-50 border-slate-200 text-slate-800'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between font-bold">
+                        <span className="capitalize">{flaw.category} Flaw: {flaw.description}</span>
+                        <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-white/70">
+                          {flaw.severity}
+                        </span>
+                      </div>
+                      <p className="text-[11px] opacity-90">
+                        <strong>Suggested Fix:</strong> {flaw.suggested_fix}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
       {/* Generated Deliverables Section */}
       <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
@@ -385,7 +583,7 @@ export const AssignmentDetailPage: React.FC = () => {
 
         {generatedFiles.length === 0 ? (
           <div className="text-center py-8 text-xs text-slate-500">
-            No solution deliverables generated yet. Click <strong>Generate Solution Draft</strong> above to start autonomous generation.
+            No solution deliverables generated yet. Click <strong>Generate Draft</strong> above to start autonomous generation.
           </div>
         ) : (
           <div className="space-y-3">
@@ -496,7 +694,7 @@ export const AssignmentDetailPage: React.FC = () => {
                   rows={3}
                   value={studentNotes}
                   onChange={(e) => setStudentNotes(e.target.value)}
-                  placeholder="e.g. Reviewed code logic and unit tests. Verified calculations."
+                  placeholder="e.g. Reviewed code logic, unit tests, and QA verification scores."
                   className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-brand-500"
                 />
               </div>
@@ -511,15 +709,24 @@ export const AssignmentDetailPage: React.FC = () => {
 
               <button
                 type="button"
+                disabled={assignment.status !== 'READY_FOR_APPROVAL'}
                 onClick={() => setIsApproved(!isApproved)}
                 className={`w-full py-2.5 px-4 rounded-xl text-xs font-semibold transition shadow-sm flex items-center justify-center space-x-2 ${
-                  isApproved
+                  assignment.status !== 'READY_FOR_APPROVAL'
+                    ? 'bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200'
+                    : isApproved
                     ? 'bg-emerald-600 text-white hover:bg-emerald-700'
                     : 'bg-brand-600 text-white hover:bg-brand-700'
                 }`}
               >
                 <ShieldCheck className="w-4 h-4" />
-                <span>{isApproved ? 'Approved & Locked' : 'Grant Explicit Approval'}</span>
+                <span>
+                  {assignment.status !== 'READY_FOR_APPROVAL'
+                    ? 'Requires QA Verification First'
+                    : isApproved
+                    ? 'Approved & Locked'
+                    : 'Grant Explicit Approval'}
+                </span>
               </button>
 
               <button

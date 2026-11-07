@@ -3,6 +3,7 @@ import logging
 from typing import Any, Dict
 from app.database import AsyncSessionLocal
 from app.services.agents.orchestrator import GenerationOrchestrator
+from app.services.agents.verifier import VerificationOrchestrator
 from app.workers.celery_app import celery_app
 
 logger = logging.getLogger(__name__)
@@ -56,4 +57,21 @@ def clarify_assignment_task(assignment_id: str, clarification: str) -> Dict[str,
         return asyncio.run(_async_clarify_assignment(assignment_id, clarification))
     except Exception as e:
         logger.error(f"Clarification task failed for assignment {assignment_id}: {str(e)}")
+        raise
+
+
+async def _async_verify_assignment(assignment_id: str, max_iterations: int = 3) -> Dict[str, Any]:
+    async with AsyncSessionLocal() as session:
+        verifier = VerificationOrchestrator(db=session)
+        return await verifier.verify_and_improve(assignment_id, max_iterations=max_iterations)
+
+
+@celery_app.task(name="app.workers.workflow_tasks.verify_assignment_task")
+def verify_assignment_task(assignment_id: str, max_iterations: int = 3) -> Dict[str, Any]:
+    """Background task to run independent QA verification and self-correction loop."""
+    try:
+        logger.info(f"Starting background QA verification and self-correction for assignment {assignment_id}")
+        return asyncio.run(_async_verify_assignment(assignment_id, max_iterations=max_iterations))
+    except Exception as e:
+        logger.error(f"Verification task failed for assignment {assignment_id}: {str(e)}")
         raise

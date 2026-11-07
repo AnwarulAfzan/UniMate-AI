@@ -11,9 +11,17 @@ from app.models.assignment import Assignment
 from app.models.course import Course
 from app.models.file import GeneratedFile
 from app.models.lms import LMSConnection
+from app.models.review import ReviewResult
 from app.models.user import User
-from app.schemas.assignment import ClarifyRequest, GeneratedFileResponse, WorkflowActionResponse
+from app.schemas.assignment import (
+    ClarifyRequest,
+    GeneratedFileResponse,
+    ReviewResultResponse,
+    VerificationActionResponse,
+    WorkflowActionResponse,
+)
 from app.services.agents.orchestrator import GenerationOrchestrator
+from app.services.agents.verifier import VerificationOrchestrator
 
 router = APIRouter(prefix="/workflows", tags=["Workflows"])
 
@@ -150,3 +158,46 @@ async def download_generated_file_endpoint(
         filename=file_record.filename,
         media_type=media_type,
     )
+
+
+@router.post("/{assignment_id}/verify", response_model=VerificationActionResponse)
+async def verify_assignment_endpoint(
+    assignment_id: str,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Trigger independent QA verification, sandbox test execution, and limited self-correction."""
+    await _get_authorized_assignment(assignment_id, current_user.id, db)
+    verifier = VerificationOrchestrator(db=db)
+    result = await verifier.verify_and_improve(assignment_id)
+    return VerificationActionResponse(
+        assignment_id=assignment_id,
+        status=result.get("status", "READY_FOR_APPROVAL"),
+        is_passed=result.get("is_passed", False),
+        quality_score=float(result.get("quality_score", 0.0)),
+        iterations_used=result.get("iterations_used", 1),
+        max_iterations=result.get("max_iterations", 3),
+        review_id=result.get("review_id"),
+        message=result.get("message"),
+        sandbox_results=result.get("sandbox_results"),
+        evaluation=result.get("evaluation"),
+    )
+
+
+@router.get("/{assignment_id}/reviews", response_model=List[ReviewResultResponse])
+async def list_assignment_reviews_endpoint(
+    assignment_id: str,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """List all independent QA reviews conducted for this assignment, latest first."""
+    await _get_authorized_assignment(assignment_id, current_user.id, db)
+    stmt = (
+        select(ReviewResult)
+        .join(GeneratedFile, ReviewResult.generated_file_id == GeneratedFile.id)
+        .where(GeneratedFile.assignment_id == assignment_id)
+        .order_by(ReviewResult.created_at.desc(), ReviewResult.iteration.desc())
+    )
+    res = await db.execute(stmt)
+    reviews = res.scalars().all()
+    return reviews

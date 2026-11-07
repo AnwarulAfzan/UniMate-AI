@@ -70,3 +70,32 @@ class WorkflowActionResponse(BaseModel):
     clarification_prompt: Optional[str] = None
     files_count: Optional[int] = None
     files: Optional[List[Dict[str, Any]]] = None
+
+
+class ReviewResultResponse(BaseModel):
+    id: str
+    generated_file_id: str
+    iteration: int
+    is_passed: bool
+    quality_score: float
+    rubric_evaluation: List[Dict[str, Any]]
+    code_test_results: Optional[Dict[str, Any]] = None
+    math_validation_results: Optional[Dict[str, Any]] = None
+    detected_flaws: Optional[List[Dict[str, Any]]] = None
+    reviewer_agent_comments: Optional[str] = None
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class VerificationActionResponse(BaseModel):
+    assignment_id: str
+    status: str
+    is_passed: bool
+    quality_score: float
+    iterations_used: int
+    max_iterations: int
+    review_id: Optional[str] = None
+    message: Optional[str] = None
+    sandbox_results: Optional[Dict[str, Any]] = None
+    evaluation: Optional[Dict[str, Any]] = None

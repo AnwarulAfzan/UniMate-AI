@@ -206,6 +206,7 @@ class GenerationOrchestrator:
         assignment.status = "TESTING"
         for gf in created_files:
             self.db.add(gf)
+            assignment.generated_files.append(gf)
         await self.db.commit()
 
         return {
