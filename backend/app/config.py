@@ -1,6 +1,11 @@
+from pathlib import Path
 from typing import List, Union
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_BACKEND_DIR = Path(__file__).resolve().parent.parent
+_DEFAULT_DB_PATH = (_BACKEND_DIR / "unimate.db").as_posix()
+_DEFAULT_DB_URL = f"sqlite+aiosqlite:///{_DEFAULT_DB_PATH}"
 
 
 class Settings(BaseSettings):
@@ -14,8 +19,8 @@ class Settings(BaseSettings):
     
     # Database
     DATABASE_URL: str = Field(
-        default="sqlite+aiosqlite:///./unimate.db",
-        description="Async database connection string (e.g. postgresql+asyncpg://user:pass@localhost:5432/unimate or sqlite+aiosqlite:///./unimate.db)"
+        default=_DEFAULT_DB_URL,
+        description="Async database connection string (e.g. postgresql+asyncpg://user:pass@localhost:5432/unimate or sqlite+aiosqlite:///{path})"
     )
     
     # Security
