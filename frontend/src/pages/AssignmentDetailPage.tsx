@@ -240,6 +240,18 @@ export const AssignmentDetailPage: React.FC = () => {
     }
   };
 
+  const handleDownload = async (fileId: string, filename: string) => {
+    if (!id) return;
+    try {
+      await workflowService.downloadFile(id, fileId, filename);
+    } catch (err: any) {
+      setBannerMessage({
+        type: 'error',
+        text: err.response?.data?.detail || 'Failed to download deliverable.',
+      });
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
@@ -693,14 +705,13 @@ export const AssignmentDetailPage: React.FC = () => {
                 </div>
 
                 <div className="flex items-center space-x-2">
-                  <a
-                    href={workflowService.downloadFileUrl(assignment.id, file.id)}
-                    download={file.filename}
-                    className="inline-flex items-center px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg text-xs font-medium transition shadow-sm space-x-1"
+                  <button
+                    onClick={() => handleDownload(file.id, file.filename)}
+                    className="inline-flex items-center px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg text-xs font-medium transition shadow-sm space-x-1 cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5 text-slate-500" />
                     <span>Download</span>
-                  </a>
+                  </button>
                 </div>
               </div>
             ))}

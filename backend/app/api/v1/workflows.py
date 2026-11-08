@@ -6,7 +6,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_db
+from app.api.deps import get_current_user, get_current_user_flexible, get_db
 from app.models.assignment import Assignment
 from app.models.course import Course
 from app.models.file import GeneratedFile
@@ -131,7 +131,7 @@ async def list_generated_files_endpoint(
 async def download_generated_file_endpoint(
     assignment_id: str,
     file_id: str,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user_flexible),
     db: AsyncSession = Depends(get_db),
 ):
     """Download a specific generated deliverable with proper headers."""
@@ -161,6 +161,7 @@ async def download_generated_file_endpoint(
         path=file_record.file_path,
         filename=file_record.filename,
         media_type=media_type,
+        content_disposition_type="attachment",
     )
 
 

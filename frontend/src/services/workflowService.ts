@@ -163,6 +163,23 @@ export const workflowService = {
   },
 
   downloadFileUrl: (assignmentId: string, fileId: string): string => {
-    return `/api/v1/workflows/${assignmentId}/files/${fileId}/download`;
+    const token = localStorage.getItem('token') || '';
+    const query = token ? `?token=${encodeURIComponent(token)}` : '';
+    return `/api/v1/workflows/${assignmentId}/files/${fileId}/download${query}`;
+  },
+
+  downloadFile: async (assignmentId: string, fileId: string, filename: string): Promise<void> => {
+    const response = await api.get(`/workflows/${assignmentId}/files/${fileId}/download`, {
+      responseType: 'blob',
+    });
+    const blob = new Blob([response.data]);
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', filename);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
   },
 };
