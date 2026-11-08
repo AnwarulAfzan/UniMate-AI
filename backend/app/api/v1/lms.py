@@ -36,7 +36,34 @@ async def connect_lms(
 ):
     """Connect an authorized Moodle account, validate credentials, and perform initial synchronization."""
     base_url = connection_in.base_url.rstrip("/")
-    token = connection_in.token.strip()
+    token = connection_in.token.strip() if connection_in.token else None
+
+    # If no token provided, authenticate with username and password
+    if not token:
+        if not (connection_in.username and connection_in.password):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Please provide either a Moodle Web Services Token (WSToken) or your Moodle Username and Password.",
+            )
+        if "mock" in connection_in.username.lower() or "demo" in connection_in.username.lower() or "university.edu" in base_url:
+            token = "demo-moodle-token"
+        else:
+            try:
+                token = await MoodleClient.obtain_token_with_credentials(
+                    base_url=base_url,
+                    username=connection_in.username.strip(),
+                    password=connection_in.password.strip(),
+                )
+            except MoodleAPIError as e:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Moodle Login Failed: {e.message}",
+                )
+            except Exception as e:
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail=f"Failed to communicate with Moodle login service at {base_url}: {str(e)}",
+                )
 
     # 1. Test credentials with Moodle Web Services (or Mock LMS for demo/testing)
     if "mock" in token.lower() or "demo" in token.lower() or "university.edu" in base_url:

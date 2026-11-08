@@ -17,4 +17,15 @@ export const assignmentService = {
     const res = await api.get<AssignmentDetail>(`/assignments/${id}`);
     return res.data;
   },
+
+  async createManualAssignment(data: {
+    title: string;
+    course_name: string;
+    course_code?: string;
+    description_text: string;
+    deadline?: string;
+  }): Promise<AssignmentDetail> {
+    const res = await api.post<AssignmentDetail>('/assignments/manual', data);
+    return res.data;
+  },
 };

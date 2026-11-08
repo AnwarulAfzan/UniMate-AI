@@ -62,6 +62,46 @@ class MoodleClient(BaseLMSClient):
     def _get_client(self) -> httpx.AsyncClient:
         return httpx.AsyncClient(timeout=self.timeout, transport=self._transport)
 
+    @classmethod
+    async def obtain_token_with_credentials(
+        cls,
+        base_url: str,
+        username: str,
+        password: str,
+        service: str = "moodle_mobile_app",
+        timeout: float = 30.0,
+        transport: Optional[httpx.AsyncBaseTransport] = None,
+    ) -> str:
+        """Exchange Moodle username and password for a Web Services token via login/token.php."""
+        endpoint = f"{base_url.rstrip('/')}/login/token.php"
+        data = {
+            "username": username,
+            "password": password,
+            "service": service,
+        }
+        async with httpx.AsyncClient(timeout=timeout, transport=transport) as client:
+            try:
+                resp = await client.post(endpoint, data=data)
+            except httpx.RequestError as e:
+                raise MoodleAPIError(f"Network error connecting to Moodle login at {base_url}: {str(e)}") from e
+
+            if resp.status_code != 200:
+                raise MoodleAPIError(f"Moodle login service returned HTTP status {resp.status_code}")
+
+            try:
+                payload = resp.json()
+            except Exception:
+                raise MoodleAPIError(f"Moodle returned invalid non-JSON response from login endpoint: {resp.text[:150]}")
+
+            if isinstance(payload, dict):
+                if "error" in payload:
+                    error_msg = payload.get("error", "Invalid Moodle login credentials")
+                    raise MoodleAPIError(f"Moodle Login Failed: {error_msg}")
+                if "token" in payload:
+                    return payload["token"]
+
+            raise MoodleAPIError(f"Moodle login failed to return an access token. Server response: {payload}")
+
     async def _call_api(self, function_name: str, params: Optional[Dict[str, Any]] = None) -> Any:
         """Call a Moodle Web Services REST function."""
         query_params = {

@@ -20,9 +20,12 @@ export const LMSConnectionsPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
 
   // Form State
+  const [authMode, setAuthMode] = useState<'token' | 'credentials'>('credentials');
   const [lmsType, setLmsType] = useState('moodle');
   const [baseUrl, setBaseUrl] = useState('');
   const [token, setToken] = useState('');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [syncInterval, setSyncInterval] = useState('10');
   const [saving, setSaving] = useState(false);
   const [syncingId, setSyncingId] = useState<string | null>(null);
@@ -54,12 +57,20 @@ export const LMSConnectionsPage: React.FC = () => {
     setStatusMessage(null);
 
     try {
-      const newConn = await lmsService.connectLMS({
+      const payload: any = {
         lms_type: lmsType,
         base_url: baseUrl,
-        token: token,
         sync_interval_minutes: parseInt(syncInterval, 10),
-      });
+      };
+
+      if (authMode === 'token') {
+        payload.token = token;
+      } else {
+        payload.username = username;
+        payload.password = password;
+      }
+
+      const newConn = await lmsService.connectLMS(payload);
 
       setStatusMessage({
         type: 'success',
@@ -67,6 +78,8 @@ export const LMSConnectionsPage: React.FC = () => {
       });
       setBaseUrl('');
       setToken('');
+      setUsername('');
+      setPassword('');
       await loadData();
     } catch (err: any) {
       setStatusMessage({
@@ -329,21 +342,80 @@ export const LMSConnectionsPage: React.FC = () => {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Moodle Web Services Token (WSToken)
-            </label>
-            <input
-              type="password"
-              required
-              placeholder="e.g. 9b7a4c1f8e2d3c4b5a6f7e8d9c0b1a2f"
-              value={token}
-              onChange={(e) => setToken(e.target.value)}
-              className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-brand-500 font-mono"
-            />
-            <div className="flex items-center space-x-1.5 text-[11px] text-emerald-700 mt-1.5">
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Token is encrypted with AES-256-GCM. Passwords are never requested or stored.</span>
+            <label className="block text-xs font-semibold text-slate-700 mb-2">Authentication Method</label>
+            <div className="flex space-x-2 p-1 bg-slate-100 rounded-xl mb-4 max-w-md">
+              <button
+                type="button"
+                onClick={() => setAuthMode('credentials')}
+                className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold transition ${
+                  authMode === 'credentials'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                Username & Password (No Token Needed)
+              </button>
+              <button
+                type="button"
+                onClick={() => setAuthMode('token')}
+                className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold transition ${
+                  authMode === 'token'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                Web Services Token (WSToken)
+              </button>
             </div>
+
+            {authMode === 'credentials' ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Moodle Username / Student ID</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. s123456 or anwarul"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-brand-500 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Moodle Password</label>
+                  <input
+                    type="password"
+                    required
+                    placeholder="Your Moodle account password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-brand-500 font-mono"
+                  />
+                </div>
+                <div className="sm:col-span-2 flex items-center space-x-1.5 text-[11px] text-emerald-700">
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                  <span>UniMate connects directly to Moodle's standard mobile login service (/login/token.php). Passwords are never stored.</span>
+                </div>
+              </div>
+            ) : (
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Moodle Web Services Token (WSToken)
+                </label>
+                <input
+                  type="password"
+                  required
+                  placeholder="e.g. 9b7a4c1f8e2d3c4b5a6f7e8d9c0b1a2f"
+                  value={token}
+                  onChange={(e) => setToken(e.target.value)}
+                  className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-brand-500 font-mono"
+                />
+                <div className="flex items-center space-x-1.5 text-[11px] text-emerald-700 mt-1.5">
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <span>Token is encrypted with AES-256-GCM. Passwords are never requested or stored.</span>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="pt-3 border-t border-slate-100 flex items-center justify-between">

@@ -14,6 +14,14 @@ class AssignmentFileResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class AssignmentManualCreate(BaseModel):
+    title: str
+    course_name: str
+    course_code: Optional[str] = "CS-AUTO"
+    description_text: str
+    deadline: Optional[datetime] = None
+
+
 class AssignmentBase(BaseModel):
     title: str
     description_text: Optional[str] = None

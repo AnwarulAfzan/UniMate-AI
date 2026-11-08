@@ -5,10 +5,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from app.api.deps import get_current_user, get_db
 from app.models.assignment import Assignment
+from app.models.base import generate_uuid
 from app.models.course import Course
 from app.models.lms import LMSConnection
 from app.models.user import User
-from app.schemas.assignment import AssignmentDetailResponse, AssignmentResponse
+from app.schemas.assignment import (
+    AssignmentDetailResponse,
+    AssignmentManualCreate,
+    AssignmentResponse,
+)
+from app.services.auth_service import encrypt_secret
 
 router = APIRouter(prefix="/assignments", tags=["Assignments"])
 
@@ -108,4 +114,84 @@ async def get_assignment_detail(
         files=assignment.files,
         created_at=assignment.created_at,
         updated_at=assignment.updated_at,
+    )
+
+
+@router.post("/manual", response_model=AssignmentDetailResponse, status_code=status.HTTP_201_CREATED)
+async def create_manual_assignment(
+    assignment_in: AssignmentManualCreate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Create an assignment directly from a coursework brief without requiring an external LMS connection."""
+    # 1. Ensure a manual/direct coursework container exists for this user
+    lms_stmt = select(LMSConnection).where(
+        LMSConnection.user_id == current_user.id,
+        LMSConnection.lms_type == "manual",
+    )
+    lms_res = await db.execute(lms_stmt)
+    lms_conn = lms_res.scalar_one_or_none()
+    if not lms_conn:
+        lms_conn = LMSConnection(
+            user_id=current_user.id,
+            lms_type="manual",
+            base_url="https://manual.coursework.local",
+            encrypted_token=encrypt_secret("manual-local-token"),
+            sync_interval_minutes=60,
+            is_active=True,
+        )
+        db.add(lms_conn)
+        await db.flush()
+
+    # 2. Ensure course exists under this connection
+    crs_stmt = select(Course).where(
+        Course.lms_connection_id == lms_conn.id,
+        Course.course_name == assignment_in.course_name,
+    )
+    crs_res = await db.execute(crs_stmt)
+    course = crs_res.scalar_one_or_none()
+    if not course:
+        course = Course(
+            lms_connection_id=lms_conn.id,
+            external_course_id=f"CRS-{generate_uuid()[:8]}",
+            course_name=assignment_in.course_name,
+            course_code=assignment_in.course_code or "CRS-AUTO",
+            is_monitored=True,
+        )
+        db.add(course)
+        await db.flush()
+
+    # 3. Create the assignment
+    new_assign = Assignment(
+        course_id=course.id,
+        external_assignment_id=f"MANUAL-{generate_uuid()[:8]}",
+        title=assignment_in.title.strip(),
+        description_text=assignment_in.description_text.strip(),
+        description_html=f"<p>{assignment_in.description_text.strip()}</p>",
+        deadline=assignment_in.deadline,
+        status="DETECTED",
+        task_specification={},
+    )
+    db.add(new_assign)
+    await db.commit()
+    await db.refresh(new_assign)
+
+    return AssignmentDetailResponse(
+        id=new_assign.id,
+        course_id=course.id,
+        course_name=course.course_name,
+        course_code=course.course_code,
+        external_assignment_id=new_assign.external_assignment_id,
+        title=new_assign.title,
+        description_html=new_assign.description_html,
+        description_text=new_assign.description_text,
+        deadline=new_assign.deadline,
+        status=new_assign.status,
+        category=new_assign.category,
+        task_specification=new_assign.task_specification,
+        needs_clarification_prompt=None,
+        student_clarification_response=None,
+        files=[],
+        created_at=new_assign.created_at,
+        updated_at=new_assign.updated_at,
     )

@@ -1,15 +1,26 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { assignmentService } from '../services/assignmentService';
 import { Assignment, AssignmentStatus } from '../types';
 import { StatusBadge } from '../components/common/StatusBadge';
-import { BookOpen, Search, Filter, Calendar, ArrowRight, RefreshCw } from 'lucide-react';
+import { BookOpen, Search, Filter, Calendar, ArrowRight, RefreshCw, Plus, X } from 'lucide-react';
 
 export const AssignmentsPage: React.FC = () => {
+  const navigate = useNavigate();
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [activeTab, setActiveTab] = useState<'ALL' | 'IN_PROGRESS' | 'READY' | 'SUBMITTED'>('ALL');
+
+  // Manual Creation Modal State
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [title, setTitle] = useState('');
+  const [courseName, setCourseName] = useState('');
+  const [courseCode, setCourseCode] = useState('');
+  const [descriptionText, setDescriptionText] = useState('');
+  const [deadline, setDeadline] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const fetchAssignments = async () => {
     setLoading(true);
@@ -26,6 +37,27 @@ export const AssignmentsPage: React.FC = () => {
   useEffect(() => {
     fetchAssignments();
   }, []);
+
+  const handleCreateAssignment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setErrorMsg(null);
+    try {
+      const created = await assignmentService.createManualAssignment({
+        title: title.trim(),
+        course_name: courseName.trim(),
+        course_code: courseCode.trim() || undefined,
+        description_text: descriptionText.trim(),
+        deadline: deadline ? new Date(deadline).toISOString() : undefined,
+      });
+      setIsModalOpen(false);
+      navigate(`/assignments/${created.id}`);
+    } catch (err: any) {
+      setErrorMsg(err?.response?.data?.detail || 'Failed to create assignment.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const filtered = assignments.filter((a) => {
     const matchesSearch =
@@ -51,14 +83,23 @@ export const AssignmentsPage: React.FC = () => {
             Browse and monitor all assignments ingested from your LMS courses.
           </p>
         </div>
-        <button
-          onClick={fetchAssignments}
-          disabled={loading}
-          className="inline-flex items-center px-4 py-2 border border-slate-300 rounded-xl text-sm font-medium text-slate-700 bg-white hover:bg-slate-50 shadow-sm"
-        >
-          <RefreshCw className={`w-4 h-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
-          Refresh
-        </button>
+        <div className="flex items-center space-x-3">
+          <button
+            onClick={() => setIsModalOpen(true)}
+            className="inline-flex items-center px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-sm font-semibold shadow-sm transition space-x-2"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Create / Upload Brief</span>
+          </button>
+          <button
+            onClick={fetchAssignments}
+            disabled={loading}
+            className="inline-flex items-center px-4 py-2 border border-slate-300 rounded-xl text-sm font-medium text-slate-700 bg-white hover:bg-slate-50 shadow-sm"
+          >
+            <RefreshCw className={`w-4 h-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
+            Refresh
+          </button>
+        </div>
       </div>
 
       {/* Tabs and Search Bar */}
@@ -157,6 +198,114 @@ export const AssignmentsPage: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Manual Assignment Creation Modal */}
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-fadeIn">
+          <div className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl border border-slate-200 space-y-5">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+              <div>
+                <h3 className="text-base font-semibold text-slate-900">Create / Add Assignment Brief</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Input coursework instructions directly without requiring an active Moodle LMS token.
+                </p>
+              </div>
+              <button
+                onClick={() => setIsModalOpen(false)}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {errorMsg && (
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800">
+                {errorMsg}
+              </div>
+            )}
+
+            <form onSubmit={handleCreateAssignment} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Assignment Title *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Distributed Cache & Fibonacci Matrix Solver"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-brand-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Course Name *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Software Engineering & Architecture"
+                    value={courseName}
+                    onChange={(e) => setCourseName(e.target.value)}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Course Code (Optional)</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. CS302"
+                    value={courseCode}
+                    onChange={(e) => setCourseCode(e.target.value)}
+                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-brand-500 font-mono"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Assignment Instructions / Brief Requirements *
+                </label>
+                <textarea
+                  required
+                  rows={6}
+                  placeholder="Paste your assignment prompt, specification, deliverables required, test constraints, and grading criteria here..."
+                  value={descriptionText}
+                  onChange={(e) => setDescriptionText(e.target.value)}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-brand-500 font-sans"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Submission Deadline (Optional)</label>
+                <input
+                  type="datetime-local"
+                  value={deadline}
+                  onChange={(e) => setDeadline(e.target.value)}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-brand-500"
+                />
+              </div>
+
+              <div className="pt-3 border-t border-slate-100 flex items-center justify-end space-x-3">
+                <button
+                  type="button"
+                  onClick={() => setIsModalOpen(false)}
+                  className="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl text-xs font-semibold hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="px-5 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-semibold shadow-sm transition flex items-center space-x-1.5"
+                >
+                  {submitting && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{submitting ? 'Creating...' : 'Create & Open Assignment'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

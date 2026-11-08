@@ -178,7 +178,7 @@ class ApprovalSubmissionService:
         if not lms_client:
             lms_conn = assignment.course.lms_connection
             decrypted_token = decrypt_secret(lms_conn.encrypted_token)
-            if "mock" in decrypted_token.lower() or "demo" in decrypted_token.lower() or "university.edu" in lms_conn.base_url:
+            if "mock" in decrypted_token.lower() or "demo" in decrypted_token.lower() or "university.edu" in lms_conn.base_url or "manual" in lms_conn.lms_type:
                 from app.services.lms.mock_client import MockLMSClient
                 lms_client = MockLMSClient(base_url=lms_conn.base_url, token=decrypted_token)
             else:

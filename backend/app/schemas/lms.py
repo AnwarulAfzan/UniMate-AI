@@ -6,7 +6,9 @@ from pydantic import BaseModel, ConfigDict, HttpUrl
 class LMSConnectionCreate(BaseModel):
     lms_type: str = "moodle"
     base_url: str
-    token: str
+    token: Optional[str] = None
+    username: Optional[str] = None
+    password: Optional[str] = None
     sync_interval_minutes: int = 10
 
 

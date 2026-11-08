@@ -29,7 +29,9 @@ export const lmsService = {
   async connectLMS(data: {
     lms_type: string;
     base_url: string;
-    token: string;
+    token?: string;
+    username?: string;
+    password?: string;
     sync_interval_minutes: number;
   }): Promise<LMSConnection> {
     const res = await api.post<LMSConnection>('/lms/connect', data);
