@@ -10,7 +10,7 @@ export const AssignmentsPage: React.FC = () => {
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [activeTab, setActiveTab] = useState<'ALL' | 'IN_PROGRESS' | 'READY' | 'SUBMITTED'>('ALL');
+  const [activeTab, setActiveTab] = useState<'UPCOMING' | 'READY' | 'IN_PROGRESS' | 'PAST' | 'ALL'>('UPCOMING');
 
   // Manual Creation Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -59,6 +59,20 @@ export const AssignmentsPage: React.FC = () => {
     }
   };
 
+  const now = new Date();
+  const isUpcoming = (a: Assignment) => !a.deadline || new Date(a.deadline) >= now;
+  const isPast = (a: Assignment) => Boolean(a.deadline && new Date(a.deadline) < now);
+
+  const counts = {
+    upcoming: assignments.filter(isUpcoming).length,
+    ready: assignments.filter((a) => a.status === 'READY_FOR_APPROVAL').length,
+    inProgress: assignments.filter((a) =>
+      ['ANALYZING', 'GENERATING', 'TESTING', 'REVIEWING', 'CORRECTING'].includes(a.status)
+    ).length,
+    past: assignments.filter(isPast).length,
+    all: assignments.length,
+  };
+
   const filtered = assignments.filter((a) => {
     const matchesSearch =
       a.title.toLowerCase().includes(search.toLowerCase()) ||
@@ -67,10 +81,11 @@ export const AssignmentsPage: React.FC = () => {
 
     if (!matchesSearch) return false;
 
+    if (activeTab === 'UPCOMING') return isUpcoming(a);
     if (activeTab === 'READY') return a.status === 'READY_FOR_APPROVAL';
     if (activeTab === 'IN_PROGRESS')
       return ['ANALYZING', 'GENERATING', 'TESTING', 'REVIEWING', 'CORRECTING'].includes(a.status);
-    if (activeTab === 'SUBMITTED') return a.status === 'SUBMITTED';
+    if (activeTab === 'PAST') return isPast(a);
     return true;
   });
 
@@ -103,39 +118,76 @@ export const AssignmentsPage: React.FC = () => {
       </div>
 
       {/* Tabs and Search Bar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
-        <div className="flex space-x-1 bg-slate-200/70 p-1 rounded-xl">
+      <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
+        <div className="flex flex-wrap gap-1 bg-slate-200/70 p-1 rounded-xl">
           <button
-            onClick={() => setActiveTab('ALL')}
-            className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition ${
-              activeTab === 'ALL' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+            onClick={() => setActiveTab('UPCOMING')}
+            className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition flex items-center space-x-1.5 ${
+              activeTab === 'UPCOMING' ? 'bg-white text-brand-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            All ({assignments.length})
+            <span>Upcoming & Active</span>
+            <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${
+              activeTab === 'UPCOMING' ? 'bg-brand-100 text-brand-700' : 'bg-slate-300 text-slate-700'
+            }`}>
+              {counts.upcoming}
+            </span>
           </button>
+
           <button
             onClick={() => setActiveTab('READY')}
-            className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition ${
+            className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition flex items-center space-x-1.5 ${
               activeTab === 'READY' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Ready for Approval
+            <span>Ready for Approval</span>
+            <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${
+              activeTab === 'READY' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-300 text-slate-700'
+            }`}>
+              {counts.ready}
+            </span>
           </button>
+
           <button
             onClick={() => setActiveTab('IN_PROGRESS')}
-            className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition ${
+            className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition flex items-center space-x-1.5 ${
               activeTab === 'IN_PROGRESS' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            In Preparation
+            <span>In Preparation</span>
+            <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${
+              activeTab === 'IN_PROGRESS' ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-300 text-slate-700'
+            }`}>
+              {counts.inProgress}
+            </span>
           </button>
+
           <button
-            onClick={() => setActiveTab('SUBMITTED')}
-            className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition ${
-              activeTab === 'SUBMITTED' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+            onClick={() => setActiveTab('PAST')}
+            className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition flex items-center space-x-1.5 ${
+              activeTab === 'PAST' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Submitted
+            <span>Past / Expired</span>
+            <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${
+              activeTab === 'PAST' ? 'bg-amber-100 text-amber-800' : 'bg-slate-300 text-slate-700'
+            }`}>
+              {counts.past}
+            </span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('ALL')}
+            className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition flex items-center space-x-1.5 ${
+              activeTab === 'ALL' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <span>All</span>
+            <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${
+              activeTab === 'ALL' ? 'bg-slate-200 text-slate-800' : 'bg-slate-300 text-slate-700'
+            }`}>
+              {counts.all}
+            </span>
           </button>
         </div>
 
@@ -154,47 +206,81 @@ export const AssignmentsPage: React.FC = () => {
       {/* Assignments List */}
       <div className="bg-white border border-slate-200 rounded-2xl shadow-sm divide-y divide-slate-100 overflow-hidden">
         {filtered.length > 0 ? (
-          filtered.map((assignment) => (
-            <div
-              key={assignment.id}
-              className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-slate-50 transition"
-            >
-              <div className="space-y-1.5 max-w-2xl">
-                <div className="flex items-center space-x-2">
-                  <span className="text-xs font-semibold text-brand-700 bg-brand-50 px-2 py-0.5 rounded">
-                    {assignment.course_code || 'COURSE'}
-                  </span>
-                  <span className="text-xs text-slate-500 font-medium">{assignment.course_name}</span>
-                </div>
-                <h3 className="text-base font-semibold text-slate-900">{assignment.title}</h3>
-                <p className="text-xs text-slate-500 line-clamp-2">
-                  {assignment.description_text || 'No description available.'}
-                </p>
-                {assignment.deadline && (
-                  <div className="flex items-center text-xs text-slate-500 pt-1">
-                    <Calendar className="w-3.5 h-3.5 mr-1 text-slate-400" />
-                    Deadline: {new Date(assignment.deadline).toLocaleString()}
+          filtered.map((assignment) => {
+            const assignmentPast = isPast(assignment);
+            return (
+              <div
+                key={assignment.id}
+                className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-slate-50 transition"
+              >
+                <div className="space-y-1.5 max-w-2xl">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-semibold text-brand-700 bg-brand-50 px-2 py-0.5 rounded">
+                      {assignment.course_code || 'COURSE'}
+                    </span>
+                    <span className="text-xs text-slate-500 font-medium">{assignment.course_name}</span>
+                    {assignmentPast && (
+                      <span className="text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200/60 px-2 py-0.5 rounded-full">
+                        Past / Expired
+                      </span>
+                    )}
                   </div>
-                )}
-              </div>
+                  <h3 className="text-base font-semibold text-slate-900">{assignment.title}</h3>
+                  <p className="text-xs text-slate-500 line-clamp-2">
+                    {assignment.description_text || 'No description available.'}
+                  </p>
+                  {assignment.deadline ? (
+                    <div className="flex items-center text-xs text-slate-500 pt-1">
+                      <Calendar className="w-3.5 h-3.5 mr-1 text-slate-400" />
+                      <span className={assignmentPast ? 'text-slate-400 line-through' : 'text-slate-700 font-medium'}>
+                        Deadline: {new Date(assignment.deadline).toLocaleString()}
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="flex items-center text-xs text-emerald-600 pt-1">
+                      <Calendar className="w-3.5 h-3.5 mr-1" />
+                      <span>Active / Ongoing Submission</span>
+                    </div>
+                  )}
+                </div>
 
-              <div className="flex items-center space-x-4 shrink-0">
-                <StatusBadge status={assignment.status} />
-                <Link
-                  to={`/assignments/${assignment.id}`}
-                  className="inline-flex items-center px-4 py-2 bg-slate-900 text-white text-xs font-medium rounded-xl hover:bg-slate-800 transition"
-                >
-                  Review Assignment
-                  <ArrowRight className="w-3.5 h-3.5 ml-1.5" />
-                </Link>
+                <div className="flex items-center space-x-4 shrink-0">
+                  <StatusBadge status={assignment.status} />
+                  <Link
+                    to={`/assignments/${assignment.id}`}
+                    className="inline-flex items-center px-4 py-2 bg-slate-900 text-white text-xs font-medium rounded-xl hover:bg-slate-800 transition"
+                  >
+                    Review Assignment
+                    <ArrowRight className="w-3.5 h-3.5 ml-1.5" />
+                  </Link>
+                </div>
               </div>
-            </div>
-          ))
+            );
+          })
         ) : (
           <div className="p-12 text-center">
             <BookOpen className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-            <h3 className="text-sm font-medium text-slate-900">No Assignments Match Criteria</h3>
-            <p className="text-xs text-slate-500 mt-1">Try adjusting your filters or connect an LMS source.</p>
+            <h3 className="text-sm font-medium text-slate-900">
+              {activeTab === 'UPCOMING'
+                ? 'No Upcoming Assignments Found'
+                : 'No Assignments Match Criteria'}
+            </h3>
+            <p className="text-xs text-slate-500 mt-1">
+              {activeTab === 'UPCOMING' && counts.past > 0 ? (
+                <>
+                  All detected coursework deadlines have passed. You can view previous items in the{' '}
+                  <button
+                    onClick={() => setActiveTab('PAST')}
+                    className="text-brand-600 font-semibold underline hover:text-brand-700"
+                  >
+                    Past / Expired ({counts.past})
+                  </button>{' '}
+                  tab.
+                </>
+              ) : (
+                'Try adjusting your search filters or connect an LMS source.'
+              )}
+            </p>
           </div>
         )}
       </div>

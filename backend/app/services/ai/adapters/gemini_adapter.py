@@ -14,6 +14,7 @@ from app.services.ai.base import (
     AITokenUsage,
     BaseAIProvider,
 )
+from app.services.ai.json_repair import repair_and_parse_json
 
 logger = logging.getLogger(__name__)
 T = TypeVar("T", bound=BaseModel)
@@ -71,7 +72,7 @@ class GeminiAdapter(BaseAIProvider):
 
         gen_config: Dict[str, Any] = {
             "temperature": opts.temperature,
-            "maxOutputTokens": max(opts.max_tokens, 8192),
+            "maxOutputTokens": max(opts.max_tokens, 16384),
         }
         if response_mime_type:
             gen_config["responseMimeType"] = response_mime_type
@@ -150,24 +151,19 @@ class GeminiAdapter(BaseAIProvider):
         enhanced_messages = [AIMessage(role="user", content=instruction)] + messages
         response = await self.generate_text(enhanced_messages, options, response_mime_type="application/json")
         
-        cleaned = response.content.strip()
-        if cleaned.startswith("```json"):
-            cleaned = cleaned[7:]
-        elif cleaned.startswith("```"):
-            cleaned = cleaned[3:]
-        if cleaned.endswith("```"):
-            cleaned = cleaned[:-3]
-        cleaned = cleaned.strip()
-
-        start = cleaned.find("{")
-        end = cleaned.rfind("}")
-        if start != -1 and end != -1:
-            cleaned = cleaned[start:end + 1]
-
         try:
-            parsed = json.loads(cleaned, strict=False)
+            parsed = repair_and_parse_json(response.content)
+            return response_schema.model_validate(parsed)
         except Exception as err:
-            logger.warning(f"Initial JSON parse failed: {err}. Retrying standard strip.")
-            parsed = json.loads(cleaned.strip(), strict=False)
-
-        return response_schema.model_validate(parsed)
+            logger.warning(f"repair_and_parse_json failed: {err}. Attempting secondary fallback.")
+            cleaned = response.content.strip()
+            if cleaned.startswith("```json"):
+                cleaned = cleaned[7:]
+            if cleaned.endswith("```"):
+                cleaned = cleaned[:-3]
+            start = cleaned.find("{")
+            end = cleaned.rfind("}")
+            if start != -1 and end != -1:
+                cleaned = cleaned[start:end + 1]
+            parsed = json.loads(cleaned, strict=False)
+            return response_schema.model_validate(parsed)

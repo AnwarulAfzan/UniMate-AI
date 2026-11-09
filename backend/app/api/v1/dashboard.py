@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -72,8 +73,16 @@ async def get_dashboard_stats(
     submitted = sum(1 for a in assignments if a.status == "SUBMITTED")
     failed = sum(1 for a in assignments if a.status == "FAILED")
 
+    now = datetime.now(timezone.utc)
+    # Prioritize upcoming active assignments first on the dashboard
+    upcoming_assignments = [a for a in assignments if a.deadline is None or a.deadline >= now]
+    dashboard_display_list = sorted(
+        upcoming_assignments if upcoming_assignments else assignments,
+        key=lambda a: (0 if a.deadline and a.deadline >= now else 1, a.deadline if a.deadline else a.created_at)
+    )
+
     recent_pydantic: list[AssignmentResponse] = []
-    for a in assignments[:5]:
+    for a in dashboard_display_list[:5]:
         item = AssignmentResponse(
             id=a.id,
             course_id=a.course_id,

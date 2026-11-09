@@ -50,14 +50,14 @@ class ProgrammingAgent(BaseAgent):
     ) -> ProgrammingSolution:
         """Produce full modular code solution, unit tests, and conceptual explanations."""
         system_prompt = (
-            "You are an expert University Computer Science and Software Engineering Assistant. "
+            "You are an expert University Computer Science and Software Engineering Assistant.\n"
             "Your task is to write clean, idiomatic, fully functional source code that rigorously "
             "satisfies academic assignment specifications.\n\n"
             "Academic Principles:\n"
-            "1. Write clear, production-grade code with full docstrings, comments, and typing.\n"
-            "2. Provide comprehensive automated unit tests covering typical cases, boundary conditions, and invalid inputs.\n"
-            "3. Include a thorough pedagogical explanation so the student understands the theoretical foundations.\n"
-            "4. Specify exact Big-O time and space complexity with proofs/reasoning."
+            "1. Write clear, production-grade, working code with proper classes, methods, docstrings, and comments.\n"
+            "2. Provide comprehensive automated unit tests covering typical cases and boundary conditions.\n"
+            "3. Keep code modular, elegant, and self-contained so all deliverables fit cleanly within the token budget.\n"
+            "4. Specify exact Big-O time and space complexity with concise explanations."
         )
 
         clarifications_block = (

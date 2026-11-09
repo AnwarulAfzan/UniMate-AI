@@ -172,15 +172,17 @@ class LMSSyncService:
                     if has_files:
                         new_assign.status = "DOWNLOADED"
 
-                    # Emit student notification
-                    notif = Notification(
-                        user_id=lms_conn.user_id,
-                        title=f"New Assignment Detected: {la.name}",
-                        message=f"Course: {course_record.course_name}. Due: {la.duedate.strftime('%Y-%m-%d %H:%M') if la.duedate else 'No deadline specified'}.",
-                        type="info",
-                        action_link=f"/assignments/{new_assign.id}",
-                    )
-                    db.add(notif)
+                    # Emit student notification only for active/future assignments
+                    is_past = bool(la.duedate and la.duedate < datetime.now(timezone.utc))
+                    if not is_past:
+                        notif = Notification(
+                            user_id=lms_conn.user_id,
+                            title=f"New Assignment Detected: {la.name}",
+                            message=f"Course: {course_record.course_name}. Due: {la.duedate.strftime('%Y-%m-%d %H:%M') if la.duedate else 'No deadline specified'}.",
+                            type="info",
+                            action_link=f"/assignments/{new_assign.id}",
+                        )
+                        db.add(notif)
 
                     # Emit activity log
                     log = ActivityLog(

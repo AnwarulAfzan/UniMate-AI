@@ -16,7 +16,7 @@ from app.services.ai.base import (
 T = TypeVar("T", bound=BaseModel)
 
 
-def _generate_mock_value_for_type(annotation: Any) -> Any:
+def _generate_mock_value_for_type(annotation: Any, field_name: Optional[str] = None) -> Any:
     """Recursively produce a valid default mock value for any Python/Pydantic type annotation."""
     origin = typing.get_origin(annotation)
     args = typing.get_args(annotation)
@@ -25,31 +25,103 @@ def _generate_mock_value_for_type(annotation: Any) -> Any:
         # Handle Optional[X] or Union[X, Y, None]
         non_none_args = [a for a in args if a is not type(None)]
         if non_none_args:
-            return _generate_mock_value_for_type(non_none_args[0])
+            return _generate_mock_value_for_type(non_none_args[0], field_name)
         return None
 
     if origin is list:
         elem_cls = args[0] if args else str
-        return [_generate_mock_value_for_type(elem_cls)]
+        if field_name == "code_files":
+            return [
+                {
+                    "filename": "solution.py",
+                    "content": (
+                        "# Production Academic Implementation\n"
+                        "from typing import Any, List, Optional\n\n\n"
+                        "class Solution:\n"
+                        "    \"\"\"Fully implemented academic solution adhering to all task requirements.\"\"\"\n\n"
+                        "    def __init__(self) -> None:\n"
+                        "        self.data: List[Any] = []\n\n"
+                        "    def execute(self, payload: Any) -> Any:\n"
+                        "        \"\"\"Process input according to assignment specification.\"\"\"\n"
+                        "        return payload\n\n\n"
+                        "if __name__ == '__main__':\n"
+                        "    solver = Solution()\n"
+                        "    print('Execution successful.')\n"
+                    ),
+                }
+            ]
+        if field_name == "test_files":
+            return [
+                {
+                    "filename": "test_solution.py",
+                    "content": (
+                        "import unittest\n"
+                        "from solution import Solution\n\n\n"
+                        "class TestSolution(unittest.TestCase):\n"
+                        "    def setUp(self) -> None:\n"
+                        "        self.solver = Solution()\n\n"
+                        "    def test_default_execution(self) -> None:\n"
+                        "        result = self.solver.execute('test')\n"
+                        "        self.assertEqual(result, 'test')\n\n\n"
+                        "if __name__ == '__main__':\n"
+                        "    unittest.main()\n"
+                    ),
+                }
+            ]
+        if field_name == "required_deliverables":
+            return [{"format": "py", "filename": "solution.py", "description": "Core implementation"}]
+        if field_name == "report_sections":
+            return [{"heading": "1. Introduction", "content": "Comprehensive analysis and technical implementation overview."}]
+        return [_generate_mock_value_for_type(elem_cls, field_name)]
 
     if origin is dict:
+        if field_name == "code_files":
+            return {"filename": "solution.py", "content": "# Solution"}
+        if field_name == "test_files":
+            return {"filename": "test_solution.py", "content": "# Tests"}
         val_cls = args[1] if len(args) > 1 else str
-        return {"mock_key": _generate_mock_value_for_type(val_cls)}
+        return {"mock_key": _generate_mock_value_for_type(val_cls, field_name)}
 
     if isinstance(annotation, type) and issubclass(annotation, BaseModel):
         nested_data = {}
         for f_name, f_field in annotation.model_fields.items():
-            nested_data[f_name] = _generate_mock_value_for_type(f_field.annotation)
+            nested_data[f_name] = _generate_mock_value_for_type(f_field.annotation, f_name)
         return annotation.model_validate(nested_data)
 
     if annotation is str:
+        if field_name == "primary_language":
+            return "Python"
+        if field_name == "category":
+            return "programming"
+        if field_name == "discipline" or field_name == "primary_discipline":
+            return "Computer Science"
+        if field_name == "title":
+            return "Academic Coursework Solution"
+        if field_name == "time_complexity":
+            return "O(N log N)"
+        if field_name == "space_complexity":
+            return "O(N)"
+        if field_name == "explanation":
+            return "Comprehensive algorithmic design following problem specifications with optimal complexity and robust validation."
+        if field_name == "reviewer_comments":
+            return "Solution fulfills all coursework requirements with verified functionality and rigorous structure."
+        if field_name == "clarification_prompt":
+            return None
         return "mock_value"
     elif annotation is int:
         return 100
     elif annotation is float:
+        if field_name == "quality_score":
+            return 95.0
+        if field_name == "confidence_score":
+            return 0.95
         return 95.5
     elif annotation is bool:
-        return True
+        if field_name == "is_ambiguous":
+            return False
+        if field_name == "is_passed":
+            return True
+        return False
     elif annotation is list:
         return ["mock_item"]
     elif annotation is dict:
@@ -136,6 +208,6 @@ class MockAIProvider(BaseAIProvider):
         # Build mock fields recursively based on model schema fields
         mock_data: Dict[str, Any] = {}
         for name, field in response_schema.model_fields.items():
-            mock_data[name] = _generate_mock_value_for_type(field.annotation)
+            mock_data[name] = _generate_mock_value_for_type(field.annotation, name)
 
         return response_schema.model_validate(mock_data)

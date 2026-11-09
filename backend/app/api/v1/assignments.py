@@ -1,6 +1,7 @@
+from datetime import datetime, timezone
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
+from sqlalchemy import select, or_, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from app.api.deps import get_current_user, get_db
@@ -22,6 +23,7 @@ router = APIRouter(prefix="/assignments", tags=["Assignments"])
 @router.get("/", response_model=List[AssignmentResponse])
 async def list_assignments(
     status_filter: Optional[str] = Query(None, alias="status"),
+    time_filter: Optional[str] = Query(None, alias="time_filter", description="'UPCOMING', 'PAST', or 'ALL'"),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -43,10 +45,28 @@ async def list_assignments(
         select(Assignment)
         .where(Assignment.course_id.in_(course_ids))
         .options(selectinload(Assignment.course))
-        .order_by(Assignment.deadline.asc().nulls_last())
     )
+
     if status_filter:
         query = query.where(Assignment.status == status_filter)
+
+    now = datetime.now(timezone.utc)
+    if time_filter == "UPCOMING":
+        query = query.where(
+            or_(
+                Assignment.deadline.is_(None),
+                Assignment.deadline >= now
+            )
+        ).order_by(Assignment.deadline.asc().nulls_last())
+    elif time_filter == "PAST":
+        query = query.where(
+            and_(
+                Assignment.deadline.is_not(None),
+                Assignment.deadline < now
+            )
+        ).order_by(Assignment.deadline.desc())
+    else:
+        query = query.order_by(Assignment.deadline.asc().nulls_last())
 
     result = await db.execute(query)
     assignments = result.scalars().all()

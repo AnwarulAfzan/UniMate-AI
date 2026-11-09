@@ -7,8 +7,10 @@ export const assignmentService = {
     return res.data;
   },
 
-  async getAssignments(status?: string): Promise<Assignment[]> {
-    const params = status ? { status } : {};
+  async getAssignments(status?: string, timeFilter?: 'UPCOMING' | 'PAST' | 'ALL'): Promise<Assignment[]> {
+    const params: Record<string, string> = {};
+    if (status) params.status = status;
+    if (timeFilter) params.time_filter = timeFilter;
     const res = await api.get<Assignment[]>('/assignments', { params });
     return res.data;
   },
