@@ -70,7 +70,7 @@ export const SettingsPage: React.FC = () => {
       setInputCost('0.003000');
       setOutputCost('0.015000');
     } else if (type === 'gemini') {
-      setModelName('gemini-3.5-flash');
+      setModelName('gemini-3.1-flash-lite');
       setApiBaseUrl('https://generativelanguage.googleapis.com/v1beta');
       setInputCost('0.000075');
       setOutputCost('0.000300');

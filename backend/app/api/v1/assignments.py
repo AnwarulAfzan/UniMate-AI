@@ -1,21 +1,28 @@
+import hashlib
+import logging
+import os
 from datetime import datetime, timezone
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, status
 from sqlalchemy import select, or_, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from app.api.deps import get_current_user, get_db
-from app.models.assignment import Assignment
+from app.config import settings
+from app.models.assignment import Assignment, AssignmentFile
 from app.models.base import generate_uuid
 from app.models.course import Course
 from app.models.lms import LMSConnection
 from app.models.user import User
 from app.schemas.assignment import (
     AssignmentDetailResponse,
+    AssignmentFileResponse,
     AssignmentManualCreate,
     AssignmentResponse,
 )
 from app.services.auth_service import encrypt_secret
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/assignments", tags=["Assignments"])
 
@@ -215,3 +222,63 @@ async def create_manual_assignment(
         created_at=new_assign.created_at,
         updated_at=new_assign.updated_at,
     )
+
+
+@router.post("/{assignment_id}/attachments", response_model=AssignmentFileResponse)
+async def upload_assignment_attachment(
+    assignment_id: str,
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Upload a supplementary assignment brief or lab sheet (PDF, Word, or code file)."""
+    query = (
+        select(Assignment)
+        .where(Assignment.id == assignment_id)
+        .options(selectinload(Assignment.course), selectinload(Assignment.files))
+    )
+    res = await db.execute(query)
+    assignment = res.scalar_one_or_none()
+    if not assignment:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found")
+
+    assign_dir = os.path.join(settings.UPLOAD_DIR, str(assignment.id))
+    os.makedirs(assign_dir, exist_ok=True)
+    dest_filename = os.path.basename(file.filename or "attachment")
+    dest_path = os.path.join(assign_dir, dest_filename)
+
+    hasher = hashlib.sha256()
+    size = 0
+    with open(dest_path, "wb") as f_out:
+        while chunk := await file.read(65536):
+            hasher.update(chunk)
+            f_out.write(chunk)
+            size += len(chunk)
+
+    checksum = hasher.hexdigest()
+    extracted_text = ""
+    try:
+        from app.services.sandbox.parsers import DocumentParser
+        extracted_text = DocumentParser.extract_text(dest_path)
+    except Exception as e:
+        logger.warning(f"Failed to extract text from {dest_filename}: {e}")
+
+    db_file = AssignmentFile(
+        assignment_id=assignment.id,
+        filename=dest_filename,
+        file_path=dest_path,
+        file_size_bytes=size,
+        mime_type=file.content_type,
+        sha256_checksum=checksum,
+        extracted_text=extracted_text,
+    )
+    db.add(db_file)
+
+    # If assignment had no files or was blocked waiting for brief, reset to DOWNLOADED
+    if assignment.status in ["DETECTED", "NEEDS_STUDENT_INPUT"]:
+        assignment.status = "DOWNLOADED"
+        assignment.needs_clarification_prompt = None
+
+    await db.commit()
+    await db.refresh(db_file)
+    return db_file

@@ -25,7 +25,7 @@ class GeminiAdapter(BaseAIProvider):
 
     def __init__(
         self,
-        model_name: str = "gemini-3.5-flash",
+        model_name: str = "gemini-3.1-flash-lite",
         api_key: Optional[str] = None,
         api_base_url: Optional[str] = "https://generativelanguage.googleapis.com/v1beta",
         cost_per_1k_input: Decimal = Decimal("0.000075"),

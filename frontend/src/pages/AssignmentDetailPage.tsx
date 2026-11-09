@@ -34,6 +34,7 @@ import {
   Award,
   Check,
   ExternalLink,
+  Upload,
 } from 'lucide-react';
 
 export const AssignmentDetailPage: React.FC = () => {
@@ -49,6 +50,29 @@ export const AssignmentDetailPage: React.FC = () => {
   const [clarificationText, setClarificationText] = useState('');
   const [studentNotes, setStudentNotes] = useState('');
   const [bannerMessage, setBannerMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [uploadingBrief, setUploadingBrief] = useState(false);
+
+  const handleUploadBrief = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!id || !e.target.files || e.target.files.length === 0) return;
+    const file = e.target.files[0];
+    setUploadingBrief(true);
+    try {
+      await assignmentService.uploadAttachment(id, file);
+      await fetchAssignmentData();
+      setBannerMessage({
+        type: 'success',
+        text: `Successfully uploaded and parsed brief attachment: ${file.name}`,
+      });
+    } catch (err: any) {
+      setBannerMessage({
+        type: 'error',
+        text: err?.response?.data?.detail || 'Failed to upload attachment file.',
+      });
+    } finally {
+      setUploadingBrief(false);
+      e.target.value = '';
+    }
+  };
 
   const fetchAssignmentData = async () => {
     if (!id) return;
@@ -731,10 +755,40 @@ export const AssignmentDetailPage: React.FC = () => {
               {assignment.description_text || 'No textual description provided by LMS.'}
             </div>
 
+            {(!assignment.description_text || assignment.description_text.trim() === '') && (!assignment.files || assignment.files.length === 0) && (
+              <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 space-y-1 my-3">
+                <span className="font-bold flex items-center">
+                  <AlertCircle className="w-3.5 h-3.5 mr-1 text-amber-700" />
+                  No problem set or lab sheet attached in LMS
+                </span>
+                <p className="text-amber-800">
+                  This Moodle submission item has no description or file attached. Upload your Lab Sheet PDF below or provide problem specifications under &quot;Academic Clarification Needed&quot; to generate a complete solution.
+                </p>
+              </div>
+            )}
+
+            <div className="mt-4 pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h4 className="text-xs font-semibold text-slate-800">Supplementary Brief & Lab Sheet</h4>
+                <p className="text-[11px] text-slate-500">Attach course guidelines, problem sets, or PDF lab handouts</p>
+              </div>
+              <label className="inline-flex items-center px-3.5 py-2 bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200 rounded-xl text-xs font-semibold cursor-pointer transition space-x-1.5 shrink-0">
+                <Upload className={`w-3.5 h-3.5 ${uploadingBrief ? 'animate-bounce' : ''}`} />
+                <span>{uploadingBrief ? 'Uploading...' : 'Upload Lab Sheet / Brief'}</span>
+                <input
+                  type="file"
+                  className="hidden"
+                  onChange={handleUploadBrief}
+                  disabled={uploadingBrief || isSubmitted}
+                  accept=".pdf,.docx,.doc,.txt,.py,.java,.cpp,.zip"
+                />
+              </label>
+            </div>
+
             {assignment.files && assignment.files.length > 0 && (
               <div className="mt-4 pt-4 border-t border-slate-100">
                 <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">
-                  LMS Course Attachments ({assignment.files.length})
+                  LMS & Uploaded Attachments ({assignment.files.length})
                 </h4>
                 <div className="space-y-2">
                   {assignment.files.map((file: AssignmentFile) => (
